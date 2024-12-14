@@ -30,9 +30,9 @@ def CreateRoom(room_id: str):
                                 """)
 
 
-    def connect(connection):
+    async def connect(connection):
         for m in messages:
-            connection.send_text(f"""
+            await connection.send_text(f"""
                     <div hx-swap-oob='beforeend:#messages'">
                         <h1 class='p-3 bg-green-200 w-fit rounded-xl'>
                             {m}
@@ -41,7 +41,7 @@ def CreateRoom(room_id: str):
 
         connections.append(connection)
 
-    def disconnect(connection):
+    async def disconnect(connection):
         connections.remove(connection)
 
 
@@ -59,10 +59,10 @@ async def get_home(request: Request):
 @app.websocket("/ws/chatroom")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
-    room.connect(websocket)
+    await room.connect(websocket)
     try:
         while True:
             data = await websocket.receive_json(mode="text")
             await room.broadcast(data["message"])
     except WebSocketDisconnect:
-        room.disconnect(websocket)
+        await room.disconnect(websocket)
