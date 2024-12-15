@@ -141,45 +141,41 @@ async def login_page(request: Request):
 async def register_page(request: Request):
     return templates.TemplateResponse(name="register.html", request=request, context={})
 
-################################################################################################
 
-def CreateRoom(room_id: str):
-    connections = []
-    room = room_id
-    messages = []
+class Room:
+    def __init__(self, room_id) -> None:
+        self.connections = []
+        self.room = room_id
+        self.messages = []
+        
 
-    def render_message(username, message, time):
+    def __render_message(self, username, message, time):
         return templates.get_template("message.html").render(username=username,message=message, time=time)
 
-    async def broadcast(username, message):
+    async def broadcast(self, username, message):
         current = datetime.now().strftime("%H:%M")
-        messages.append((username, message, current))
-        for connection in connections:
-            await connection.send_text(render_message(username, message, current))
+        self.messages.append((username, message, current))
+        for connection in self.connections:
+            await connection.send_text(self.__render_message(username, message, current))
 
 
-    async def connect(connection):
-        for (username,message,time) in messages:
-            await connection.send_text(render_message(username, message, time))
+    async def connect(self, connection):
+        for (username,message,time) in self.messages:
+            await connection.send_text(self.__render_message(username, message, time))
 
-        connections.append(connection)
+        self.connections.append(connection)
 
-    async def disconnect(connection):
-        connections.remove(connection)
+    async def disconnect(self,connection):
+        self.connections.remove(connection)
 
-
-    return  SimpleNamespace(connect=connect, disconnect=disconnect, broadcast=broadcast)
-
-
-room = CreateRoom("home")
 
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     user = request.state.user
-    if not user:
-        return RedirectResponse(url="/login")
-    return templates.TemplateResponse("index.html", {"request": request, "user": user})
+    return templates.TemplateResponse(name="index.html", request=request, context={"user": user})
 
+
+room = Room("home")
 @app.websocket("/ws/chatroom")
 async def websocket_endpoint(websocket: WebSocket, db: Session = Depends(get_db)):
     user = get_user_from_session(websocket.cookies["session_token"], db)
