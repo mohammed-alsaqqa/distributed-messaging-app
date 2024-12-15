@@ -1,3 +1,11 @@
+### Instructions
+
+- Git clone
+- Create a virtual environment using `python3 -m venv .venv`
+- Start virtaul environment `source .venv/bin/activate`
+- Run with `make run` if that doesn't work then try `uvicorn main:app --reload`
+- Visit the site on `http://localhost:8000` or `http://127.0.0.1:8000`
+
 ### Things I Need
 
 ##### User functionality
