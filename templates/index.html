@@ -16,8 +16,8 @@
 	<!--TODO:Custom Scrollbar that looks nice-->
 </head>
 
-<body x-data class="max-h-screen" hx-ext="ws" ws-connect="/ws/chatroom">
-	<div class="flex">
+<body class="max-h-screen">
+	<div class="flex" hx-ext="ws" ws-connect="/ws/chatroom">
 		<section class="h-screen w-64 bg-white shadow-xl"></section>
 		<section class="max-h-screen flex flex-col flex-1 bg-gray-100">
 			<!-- Messages Section -->
@@ -26,7 +26,7 @@
 			</div>
 			<!-- Input Form -->
 			<div class="p-3">
-				<form class="flex gap-2" ws-send>
+				<form class="flex gap-2" ws-send="submit">
 					<input class="flex-1 bg-white p-5 rounded-xl" name="message" type="text"
 						placeholder="type your message here..." />
 					<button type="submit" class="bg-sky-200 rounded-xl p-5 hover:cursor-pointer">submit</button>
