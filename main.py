@@ -144,26 +144,35 @@ async def register_page(request: Request):
 
 class Room:
     def __init__(self, room_id) -> None:
-        self.connections = []
+        self.connections = set()
         self.room = room_id
         self.messages = []
         
 
-    def __render_message(self, username, message, time):
-        return templates.get_template("message.html").render(username=username,message=message, time=time)
+    def __render_message(self, from_user, username, message, time):
+        return templates.get_template("message.html").render(
+                from_user = from_user, 
+                username=username,
+                message=message, 
+                time=time
+        )
 
     async def broadcast(self, username, message):
-        current = datetime.now().strftime("%H:%M")
-        self.messages.append((username, message, current))
+        time = datetime.now().strftime("%H:%M")
+        self.messages.append((username, message, time))
         for connection in self.connections:
-            await connection.send_text(self.__render_message(username, message, current))
+            await connection.send_text(
+                    self.__render_message(connection.state.username == username, username, message, time)
+            )
 
 
     async def connect(self, connection):
         for (username,message,time) in self.messages:
-            await connection.send_text(self.__render_message(username, message, time))
+            await connection.send_text(
+                    self.__render_message(connection.state.username == username, username, message, time)
+            )
 
-        self.connections.append(connection)
+        self.connections.add(connection)
 
     async def disconnect(self,connection):
         self.connections.remove(connection)
@@ -180,15 +189,15 @@ room = Room("home")
 async def websocket_endpoint(websocket: WebSocket, db: Session = Depends(get_db)):
     user = get_user_from_session(websocket.cookies["session_token"], db)
     if user == None:
-        name = "Anonymous"
+        websocket.state.username = "Anonymous"
     else:
-        name = user.username
+        websocket.state.username = user.name
 
     await websocket.accept()
     await room.connect(websocket)
     try:
         while True:
             data = await websocket.receive_json(mode="text")
-            await room.broadcast(name, data["message"])
+            await room.broadcast(websocket.state.username, data["message"])
     except WebSocketDisconnect:
         await room.disconnect(websocket)
