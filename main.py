@@ -148,18 +148,19 @@ def CreateRoom(room_id: str):
     room = room_id
     messages = []
 
-    def render_message(username, message):
-        return templates.get_template("message.html").render(username=username,message=message)
+    def render_message(username, message, time):
+        return templates.get_template("message.html").render(username=username,message=message, time=time)
 
     async def broadcast(username, message):
-        messages.append((username, message))
+        current = datetime.now().strftime("%H:%M")
+        messages.append((username, message, current))
         for connection in connections:
-            await connection.send_text(render_message(username, message))
+            await connection.send_text(render_message(username, message, current))
 
 
     async def connect(connection):
-        for (username,message) in messages:
-            await connection.send_text(render_message(username, message))
+        for (username,message,time) in messages:
+            await connection.send_text(render_message(username, message, time))
 
         connections.append(connection)
 

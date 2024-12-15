@@ -1,5 +1,12 @@
-<div hx-swap-oob='beforeend:#messages'">
-	<h1 class='p-3 bg-green-200 w-fit rounded-xl'>
-		{{username}} : {{ message }}
-	</h1>
+<div hx-swap-oob='beforeend:#messages'>
+	<div>
+		<div class="flex flex-col w-full max-w-xs leading-1.5 p-4 border-gray-200 bg-green-200 rounded-e-xl rounded-es-xl"
+			x-intersect="console.log('I AM VISIBLE')">
+			<div class="flex items-center space-x-2 rtl:space-x-reverse">
+				<span class="text-sm font-semibold text-gray-900">{{username}}</span>
+				<span class="text-sm font-normal text-gray-500 dark:text-gray-400">{{time}}</span>
+			</div>
+			<p class="text-sm font-normal py-2.5 text-gray-900 dark:text-white">{{message}}</p>
+		</div>
+	</div>
 </div>
