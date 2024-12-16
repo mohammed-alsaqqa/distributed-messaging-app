@@ -16,11 +16,12 @@
 	<!--TODO:Custom Scrollbar that looks nice-->
 </head>
 
-<body class="max-h-screen">
-	<div class="flex">
-		<section class="h-screen w-64 bg-white shadow-xl">
+<body class="max-h-screen bg-gray-100">
+	<div class="flex min-h-screen">
+		<section
+			class="h-screen bg-white shadow-xl {% if active_channel %} hidden md:block md:w-64 {% else %} w-full md:w-64 {% endif %} ">
 			{% for channel in channels %}
-			<a hx-push-url="true" hx-get="/channels/@me/{{channel.id}}" hx-target="#channels" hx-swap="kuterHTML">
+			<a hx-boost="true" href="/channels/@me/{{channel.id}}">
 				<div
 					class="flex items-center cursor-pointer hover:bg-gray-100 p-2 rounded-md border-b border-black-[1px] gap-2">
 					<div class="min-w-12 h-12 bg-pink-100 rounded-full"> </div>
@@ -37,8 +38,36 @@
 			</a>
 			{% endfor %}
 		</section>
+
+		{% if active_channel %}
 		<section class="max-h-screen flex flex-col flex-1 bg-gray-100" id="channels">
+			<div class="md:hidden flex justify-start items-center p-3">
+				<a href="/" hx-boost="true">
+					<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px"
+						fill="#000000">
+						<path d="m313-440 224 224-57 56-320-320 320-320 57 56-224 224h487v80H313Z" />
+					</svg>
+				</a>
+			</div>
+			<!-- Messages Section -->
+			<div class="flex-1 p-3 flex flex-col gap-2 overflow-y-auto" id="messages" hx-ext="sse"
+				sse-connect="/sse/{{active_channel.id}}" sse-swap="message" hx-swap="beforeend">
+				<!-- Messages go here -->
+			</div>
+			<!-- Input Form -->
+			<div class="p-3">
+				<form class="flex gap-2" hx-on::after-request="this.reset()"
+					hx-post="/channels/{{active_channel.id}}/message" hx-swap="none" hx-validate="true">
+					<input hx-validate="true" minlength="1" class="flex-1 bg-white p-5 rounded-xl" name="message"
+						type="text" placeholder="type your message here..." />
+					<button type="submit" class="bg-sky-200 rounded-xl p-5 hover:cursor-pointer">submit</button>
+				</form>
+			</div>
 		</section>
+		{% else %}
+		<section class="max-h-screen hidden md:flex flex-col flex-1 bg-gray-100" id="channels">
+		</section>
+		{% endif %}
 	</div>
 </body>
 

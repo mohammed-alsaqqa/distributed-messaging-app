@@ -254,11 +254,14 @@ async def home(request: Request):
 
 @app.get("/channels/@me/{channelid}")
 def channel(request: Request, channelid: str):
-    channel = get_channel(channelid)
-    if not channel:
+    active_channel = get_channel(channelid)
+    users_channels = get_all_channels()
+    user = request.state.user
+
+    if not active_channel:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat does not exist")
 
-    return templates.TemplateResponse(name="channelui.html", request=request, context={"channel": channel})
+    return templates.TemplateResponse(name="index.html", request=request, context={"user": user, "channels": users_channels, "active_channel": active_channel})
 
 
 @app.get("/sse/{channelid}")
