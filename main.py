@@ -232,7 +232,7 @@ class Channel:
 
 
 # Initialize channels
-channels = [Channel("Distributed Systems"), Channel("Cloud Computing")]
+channels = [Channel("General"), Channel("Distributed Systems"), Channel("Cloud Computing")]
 
 
 def get_all_channels():
