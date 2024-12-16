@@ -1,10 +1,9 @@
-from fastapi import FastAPI, HTTPException, WebSocket, Request, WebSocketDisconnect, Depends, status, Form
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Request, Depends, status, Form
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from jose import JWTError, jwt
-from datetime import datetime, timedelta
-from types import SimpleNamespace
+from datetime import datetime
+import asyncio
 
 from pydantic import BaseModel
 from sqlalchemy import Column, ForeignKey, Integer, String, create_engine
@@ -12,7 +11,9 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship, sessionmaker, Session
 
 import hashlib
-from typing import Annotated, Optional
+import uuid
+from typing import Annotated, AsyncIterator, Optional
+
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
@@ -51,6 +52,18 @@ class SessionToken(Base):
 
 Base.metadata.create_all(bind=engine)
 
+
+
+
+
+
+
+
+
+
+
+#####################################################################
+
 def get_db():
     db = SessionLocal()
     try:
@@ -83,10 +96,28 @@ def get_user_from_session(token: str, db: Session):
         return session.user
     return None
 
+
+#####################################################################
+
+
+
+
+
+
+
+
+
+
+
 # FastAPI app setup
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
+
+
+#####################################################################
+
+
 
 # Middleware for Authentication
 @app.middleware("http")
@@ -101,6 +132,12 @@ async def auth_middleware(request: Request, call_next):
                 return RedirectResponse(url="/login")
             request.state.user = user
     return await call_next(request)
+
+
+
+
+#####################################################################
+
 
 # Routes
 @app.post("/register")
@@ -142,62 +179,115 @@ async def register_page(request: Request):
     return templates.TemplateResponse(name="register.html", request=request, context={})
 
 
-class Room:
-    def __init__(self, room_id) -> None:
-        self.connections = set()
-        self.room = room_id
-        self.messages = []
-        
+
+#####################################################################
+
+
+
+
+class Channel:
+    def __init__(self, channel) -> None:
+        self.name = channel
+        self.connections = {}  # Each connection is an asyncio.Queue
+        self.id = uuid.uuid4()
+        self.messages = []  # Stores past messages for new connections
 
     def __render_message(self, from_user, username, message, time):
         return templates.get_template("message.html").render(
-                from_user = from_user, 
-                username=username,
-                message=message, 
-                time=time
+            from_user=from_user,
+            username=username,
+            message=message,
+            time=time
         )
 
-    async def broadcast(self, username, message):
+    async def broadcast(self, sender, message):
         time = datetime.now().strftime("%H:%M")
-        self.messages.append((username, message, time))
-        for connection in self.connections:
-            await connection.send_text(
-                    self.__render_message(connection.state.username == username, username, message, time)
+        self.messages.append((sender, message, time))
+
+        print(sender)
+        for receiver,connection in self.connections.items():
+            rendered_message = self.__render_message(sender == receiver, sender, message, time)
+            await connection.put(rendered_message)  # Notify all connections
+
+    async def connect(self, new_user):
+        queue = asyncio.Queue()
+        self.connections.update({new_user: queue})
+
+        # Send past messages to the newly connected client
+        for sender, message, time in self.messages:
+            await queue.put(
+                self.__render_message(new_user == sender, sender, message, time)
             )
 
+        return queue
 
-    async def connect(self, connection):
-        for (username,message,time) in self.messages:
-            await connection.send_text(
-                    self.__render_message(connection.state.username == username, username, message, time)
-            )
+    async def disconnect(self, username):
+        self.connections.pop(username)
 
-        self.connections.add(connection)
+    async def stream(self, queue: asyncio.Queue) -> AsyncIterator[str]:
+        while True:
+            message: str = await queue.get()
+            yield f"data: {message.replace('\n', '')} \n\n" # I think a double \n denotes an end of message
 
-    async def disconnect(self,connection):
-        self.connections.remove(connection)
+
+
+# Initialize channels
+channels = [Channel("Distributed Systems"), Channel("Cloud Computing")]
+
+
+def get_all_channels():
+    return channels
+
+def get_channel(id: str) -> Optional[Channel]:
+    for channel in channels:
+        if str(channel.id) == id:
+            return channel
+    return None
 
 
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
+    users_channels = get_all_channels()
     user = request.state.user
-    return templates.TemplateResponse(name="index.html", request=request, context={"user": user})
+    return templates.TemplateResponse(name="index.html", request=request, context={"user": user, "channels": users_channels})
 
 
-room = Room("home")
-@app.websocket("/ws/chatroom")
-async def websocket_endpoint(websocket: WebSocket, db: Session = Depends(get_db)):
-    user = get_user_from_session(websocket.cookies["session_token"], db)
-    if user == None:
-        websocket.state.username = "Anonymous"
-    else:
-        websocket.state.username = user.name
+@app.get("/channels/@me/{channelid}")
+def channel(request: Request, channelid: str):
+    channel = get_channel(channelid)
+    if not channel:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat does not exist")
 
-    await websocket.accept()
-    await room.connect(websocket)
-    try:
-        while True:
-            data = await websocket.receive_json(mode="text")
-            await room.broadcast(websocket.state.username, data["message"])
-    except WebSocketDisconnect:
-        await room.disconnect(websocket)
+    return templates.TemplateResponse(name="channelui.html", request=request, context={"channel": channel})
+
+
+@app.get("/sse/{channelid}")
+async def sse_endpoint(request: Request, channelid: str):
+    channel = get_channel(channelid)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    queue = await channel.connect(request.state.user.username)
+
+    async def event_generator():
+        try:
+            async for message in channel.stream(queue):
+                yield message
+        except asyncio.CancelledError:
+            pass
+        finally:
+            await channel.disconnect(request.state.user.username)
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@app.post("/channels/{channelid}/message")
+async def send_message(request: Request, channelid: str, message = Form(...)):
+    user = request.state.user
+    username = user.username if user else "Anonymous"
+    channel = get_channel(channelid)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    await channel.broadcast(username, message)
+    return {"status": "Message sent"}

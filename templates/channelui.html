@@ -1,0 +1,16 @@
+<section class="max-h-screen flex flex-col flex-1 bg-gray-100" id="channels">
+	<!-- Messages Section -->
+	<div class="flex-1 p-3 flex flex-col gap-2 overflow-y-auto" id="messages" hx-ext="sse"
+		sse-connect="/sse/{{channel.id}}" sse-swap="message" hx-swap="beforeend">
+		<!-- Messages go here -->
+	</div>
+	<!-- Input Form -->
+	<div class="p-3">
+		<form class="flex gap-2" hx-on::after-request="this.reset()" hx-post="/channels/{{channel.id}}/message"
+			hx-swap="none">
+			<input minlength="1" class="flex-1 bg-white p-5 rounded-xl" name="message" type="text"
+				placeholder="type your message here..." />
+			<button type="submit" class="bg-sky-200 rounded-xl p-5 hover:cursor-pointer">submit</button>
+		</form>
+	</div>
+</section>
