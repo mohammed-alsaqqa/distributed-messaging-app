@@ -16,10 +16,10 @@
 	<!--TODO:Custom Scrollbar that looks nice-->
 </head>
 
-<body class="max-h-screen bg-gray-100">
-	<div class="flex min-h-screen">
+<body class="max-h-dvh bg-gray-100">
+	<div class="flex min-h-dvh">
 		<section
-			class="h-screen bg-white shadow-xl {% if active_channel %} hidden md:block md:w-64 {% else %} w-full md:w-64 {% endif %} ">
+			class="h-dvh bg-white shadow-xl {% if active_channel %} hidden md:block md:w-64 {% else %} w-full md:w-64 {% endif %} ">
 			{% for channel in channels %}
 			<a hx-boost="true" href="/channels/@me/{{channel.id}}">
 				<div
@@ -40,7 +40,7 @@
 		</section>
 
 		{% if active_channel %}
-		<section class="max-h-screen flex flex-col flex-1 bg-gray-100" id="channels">
+		<section class="max-h-dvh flex flex-col flex-1 bg-gray-100" id="channels">
 			<div class="md:hidden flex justify-start items-center p-3">
 				<a href="/" hx-boost="true">
 					<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px"
@@ -65,7 +65,7 @@
 			</div>
 		</section>
 		{% else %}
-		<section class="max-h-screen hidden md:flex flex-col flex-1 bg-gray-100" id="channels">
+		<section class="max-h-dvh hidden md:flex flex-col flex-1 bg-gray-100" id="channels">
 		</section>
 		{% endif %}
 	</div>
