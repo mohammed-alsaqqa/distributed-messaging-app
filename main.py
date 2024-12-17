@@ -12,7 +12,7 @@ from sqlalchemy.orm import relationship, sessionmaker, Session
 
 import hashlib
 import uuid
-from typing import Annotated, AsyncIterator, Optional
+from typing import Annotated, AsyncGenerator
 
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
@@ -22,29 +22,72 @@ engine = create_engine(db_url, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# Models and Schemas
+from sqlalchemy import Column, String, Integer, ForeignKey
+from sqlalchemy.orm import relationship
+from sqlalchemy.ext.declarative import declarative_base
+from datetime import datetime
+
+Base = declarative_base()
+
+class Channel(Base):
+    __tablename__ = "channels"
+    channel_id = Column(String, primary_key=True, index=True)
+    channel_name = Column(String, nullable=False)
+    created_at = Column(String, default=datetime.utcnow().isoformat)
+
+    # Relationship to ChannelMembers
+    members = relationship("ChannelMembers", back_populates="channel", cascade="all, delete-orphan")
+
+    # Relationship to Messages
+    messages = relationship("Messages", back_populates="channel", cascade="all, delete-orphan")
+
+
+class ChannelMembers(Base):
+    __tablename__ = "channel_members"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    channel_id = Column(String, ForeignKey("channels.channel_id"), nullable=False)
+    user_id = Column(String, ForeignKey("users.username"), nullable=False)
+    joined_at = Column(String, default=datetime.utcnow().isoformat)
+
+    # Relationships
+    channel = relationship("Channel", back_populates="members")
+    user = relationship("User", back_populates="channels")
+
+
+class Messages(Base):
+    __tablename__ = "messages"
+    message_id = Column(String, primary_key=True, index=True)
+    channel_id = Column(String, ForeignKey("channels.channel_id"), nullable=False)
+    sender_id = Column(String, ForeignKey("users.username"), nullable=False)
+    content = Column(String)
+    sent_at = Column(String, default=datetime.utcnow().isoformat)
+
+    # Relationship with Channel
+    channel = relationship("Channel", back_populates="messages")
+
+    # Relationship with User (Sender)
+    sender = relationship("User", back_populates="messages")
+
+
 class User(Base):
     __tablename__ = "users"
-    id = Column(Integer, primary_key=True, index=True)
-    username = Column(String, unique=True, index=True)
-    name= Column(String)
-    surname= Column(String)
-    email = Column(String)
+    username = Column(String, primary_key=True, index=True)
+    email = Column(String, unique=True, nullable=False)
+    name = Column(String)
+    surname = Column(String)
     password = Column(String)
 
-class UserCreate(BaseModel):
-    username: str
-    name: str
-    surname: str
-    email: str
-    password: str
-    confirmpassword: str
+    # Relationships
+    channels = relationship("ChannelMembers", back_populates="user", cascade="all, delete-orphan")
+    messages = relationship("Messages", back_populates="sender", cascade="all, delete-orphan")
+
+
 
 
 class SessionToken(Base):
     __tablename__ = "session_tokens"
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.username"), nullable=False)
     token = Column(String, unique=True, index=True)
     created_at = Column(String, default=datetime.utcnow().isoformat)
 
@@ -52,17 +95,6 @@ class SessionToken(Base):
 
 Base.metadata.create_all(bind=engine)
 
-
-
-
-
-
-
-
-
-
-
-#####################################################################
 
 def get_db():
     db = SessionLocal()
@@ -97,25 +129,21 @@ def get_user_from_session(token: str, db: Session):
     return None
 
 
-#####################################################################
-
-
-
-
-
-
-
-
-
-
 
 # FastAPI app setup
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+# Custom Jinja2 filter to convert ISO string to '%H:%M'
+def iso_to_time(iso_string):
+    try:
+        dt = datetime.fromisoformat(iso_string)
+        return dt.strftime("%H:%M")
+    except ValueError:
+        return "Invalid date"
+
 templates = Jinja2Templates(directory="templates")
-
-
-#####################################################################
+templates.env.filters["iso_to_time"] = iso_to_time
 
 
 
@@ -135,9 +163,13 @@ async def auth_middleware(request: Request, call_next):
 
 
 
-
-#####################################################################
-
+class UserCreate(BaseModel):
+    username: str
+    name: str
+    surname: str
+    email: str
+    password: str
+    confirmpassword: str
 
 # Routes
 @app.post("/register")
@@ -158,13 +190,14 @@ async def register(request: Request, user: Annotated[UserCreate, Form()], db: Se
 
     return templates.TemplateResponse(name="register.html", request=request, context={"success": True})
 
+
 @app.post("/login")
 async def login(username: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
     user = authenticate_user(username, password, db)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
 
-    session_token = create_session_token(user.id, db)
+    session_token = create_session_token(user.username, db)
     response = JSONResponse({"message": "success"})
     response.set_cookie(key="session_token", value=session_token, httponly=True)
     response.headers["HX-Location"] = "/"
@@ -180,117 +213,171 @@ async def register_page(request: Request):
 
 
 
-#####################################################################
+## OKAY LET ME THINK THROUGH THE ORDER OF THINGS
+# - Loading the home page should do the following
+    # fetch all channels and use those in the home page
+
+# - if i am on the home page then i should be able to create a new channel. 
+    # i choose a user to open a channel with and hit create (or maybe don't create until first message sent)
+    # on the server side this post to channels/<new_channel_receiver> creates a new channel and returns that page and maybe pushes the new id url in to the page
+
+# - the new page will establish a connection to the server endpoint for messaging
+    # - i don't know how to send a message onwards
+
+# - the post message will post a new message to the send message endpoint which must persist the message to a database
+    # - and broadcast the message to members of the channel
 
 
+def fetch_user_channels(db: Session, username: str):
+    return db.query(Channel).join(ChannelMembers).filter(ChannelMembers.user_id == username).all()
+
+def fetch_channel(db: Session, username: str, id: str):
+    return db.query(Channel)\
+            .join(ChannelMembers)\
+            .filter(ChannelMembers.user_id == username)\
+            .filter(Channel.channel_id == id)\
+            .first()
+
+def fetch_channel_messages(db: Session, id: str):
+    return db.query(Messages)\
+            .join(Channel)\
+            .filter(Channel.channel_id == id)\
+            .all()
+
+def create_channel(db: Session, channel_id: str, channel_name: str):
+    new_channel = Channel(channel_id = channel_id, channel_name = channel_name)
+
+    db.add(new_channel)
+    db.commit()
+    db.refresh(new_channel)
+
+def create_channel_member(db: Session, channel_id: str, username: str):
+    new_member = ChannelMembers(channel_id = channel_id, user_id = username)
+
+    db.add(new_member)
+    db.commit()
+    db.refresh(new_member)
+
+def create_message(db: Session, message_id: str, channel_id: str, sender_id: str, content: str):
+    new_message = Messages(message_id = message_id, channel_id = channel_id, sender_id=sender_id, content=content)
+
+    db.add(new_message)
+    db.commit()
+    db.refresh(new_message)
 
 
-class Channel:
-    def __init__(self, channel) -> None:
-        self.name = channel
-        self.connections = {}  # Each connection is an asyncio.Queue
-        self.id = uuid.uuid4()
-        self.messages = []  # Stores past messages for new connections
+class MessageBroker:
+    def __init__(self):
+        # {topics: subscribers_set}
+        self.topics = {}
 
-    def __render_message(self, from_user, username, message, time):
-        return templates.get_template("message.html").render(
-            from_user=from_user,
-            username=username,
-            message=message,
-            time=time
-        )
+    def create_topic(self, topic: str):
+        self.topics[topic] = {}
 
-    async def broadcast(self, sender, message):
-        time = datetime.now().strftime("%H:%M")
-        self.messages.append((sender, message, time))
+    def render_message(self, from_user, username, message, time):
+        return templates.get_template("message.html").render( from_user=from_user, username=username, message=message, time=time)
 
-        print(sender)
-        for receiver,connection in self.connections.items():
-            rendered_message = self.__render_message(sender == receiver, sender, message, time)
-            await connection.put(rendered_message)  # Notify all connections
+    async def publish(self, topic, sender, message, time):
+        if topic not in self.topics:
+            self.create_topic(topic)
 
-    async def connect(self, new_user):
+        topic_subscribers = self.topics[topic].items()
+        for receiver, stream in topic_subscribers:
+            rendered_message = self.render_message(sender == receiver, sender, message, time)
+            await stream.put(rendered_message)
+
+
+    # return a stream queue???
+    async def subscribe(self, username: str, topic: str) -> AsyncGenerator[str]:
+        if topic not in self.topics:
+            self.create_topic(topic)
+
+        # Create new queue
         queue = asyncio.Queue()
-        self.connections.update({new_user: queue})
 
-        # Send past messages to the newly connected client
-        for sender, message, time in self.messages:
-            await queue.put(
-                self.__render_message(new_user == sender, sender, message, time)
-            )
+        # Add user and async queue to topic
+        self.topics[topic].update( {username: queue})
 
-        return queue
+        # THIS IS A GENERATOR IT CONTINUOUSLY WILL YIELD UNTIL
+        try:
+            while True:
+                message: str = await queue.get()
+                yield f"data: {message.replace('\n', '')} \n\n" # I think a double \n denotes an end of message
+        finally:
+            await self.disconnect(topic, username)
 
-    async def disconnect(self, username):
-        self.connections.pop(username)
 
-    async def stream(self, queue: asyncio.Queue) -> AsyncIterator[str]:
-        while True:
-            message: str = await queue.get()
-            yield f"data: {message.replace('\n', '')} \n\n" # I think a double \n denotes an end of message
+    async def disconnect(self, topic: str, username: str):
+        self.topics[topic].pop(username)
 
 
 
-# Initialize channels
-channels = [Channel("General"), Channel("Distributed Systems"), Channel("Cloud Computing")]
-
-
-def get_all_channels():
-    return channels
-
-def get_channel(id: str) -> Optional[Channel]:
-    for channel in channels:
-        if str(channel.id) == id:
-            return channel
-    return None
+mbroker = MessageBroker()
 
 
 @app.get("/", response_class=HTMLResponse)
-async def home(request: Request):
-    users_channels = get_all_channels()
+async def home(request: Request, db: Session = Depends(get_db)):
     user = request.state.user
+    print(user.username)
+    users_channels = fetch_user_channels(db, user.username)
     return templates.TemplateResponse(name="index.html", request=request, context={"user": user, "channels": users_channels})
 
 
+
+
 @app.get("/channels/@me/{channelid}")
-def channel(request: Request, channelid: str):
-    active_channel = get_channel(channelid)
-    users_channels = get_all_channels()
+async def channel(request: Request, channelid: str, db: Session = Depends(get_db)):
     user = request.state.user
+    active_channel = fetch_channel(db, user.username, channelid)
+    users_channels = fetch_user_channels(db, user.username)
+    messages = fetch_channel_messages(db, channelid)
 
     if not active_channel:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat does not exist")
 
-    return templates.TemplateResponse(name="index.html", request=request, context={"user": user, "channels": users_channels, "active_channel": active_channel})
+    return templates.TemplateResponse(
+            name="index.html", 
+            request=request, 
+            context={
+                "user": user, 
+                "messages" : messages,
+                "channels": users_channels, 
+                "active_channel": active_channel
+            })
+
+@app.post("/channels/@me/{channel_name}/")
+async def new_channel(request: Request, channel_name: str, db: Session = Depends(get_db)):
+    channel_id = str(uuid.uuid4()) 
+
+    create_channel(db, channel_id, channel_name)
+    create_channel_member(db, channel_id, request.state.user.username)
+
+    return {"status": "Message sent"}
+
+
+
+@app.post("/channels/{channel_id}/message")
+async def send_message(request: Request, channel_id: str, message = Form(...), db: Session = Depends(get_db)):
+    username = request.state.user.username
+    time = datetime.now().isoformat()
+    channel = fetch_channel(db, username, channel_id)
+
+    create_message(db, str(uuid.uuid4()), channel_id, username, message)
+
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+    await mbroker.publish(channel_id, username, message, time )
+    return {"status": "Message sent"}
 
 
 @app.get("/sse/{channelid}")
-async def sse_endpoint(request: Request, channelid: str):
-    channel = get_channel(channelid)
+async def sse_endpoint(request: Request, channelid: str, db: Session = Depends(get_db)):
+    username = request.state.user.username
+    channel = fetch_channel(db, username, channelid)
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    queue = await channel.connect(request.state.user.username)
+    event_generator = mbroker.subscribe(username,channelid)
 
-    async def event_generator():
-        try:
-            async for message in channel.stream(queue):
-                yield message
-        except asyncio.CancelledError:
-            pass
-        finally:
-            await channel.disconnect(request.state.user.username)
-
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
-
-
-@app.post("/channels/{channelid}/message")
-async def send_message(request: Request, channelid: str, message = Form(...)):
-    user = request.state.user
-    username = user.username if user else "Anonymous"
-    channel = get_channel(channelid)
-    if not channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
-
-    await channel.broadcast(username, message)
-    return {"status": "Message sent"}
+    return StreamingResponse(event_generator, media_type="text/event-stream")
