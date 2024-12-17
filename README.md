@@ -8,16 +8,28 @@
 
 ### Things I Need
 
-##### User functionality
+#### User functionality
 - [x] I need authentication. I do not want anonymous users
 - [x] I need a way to extract that information about a user so they can message using there name
 - [ ] I also maybe need a way to add friends so you can search users to chat to
 
-##### chat functionality
+#### chat functionality
 - [ ] I need a way to open up individual to individual chats without fear of it crossing in to someone elses
-- [ ] I need persistent chat rooms and groups so I need a database
+- [x] I need persistent chat rooms and groups so I need a database
+- [x] persistence messaging
+- [ ] ability to delete messages
+- [ ] ability to edit messages
+- [ ] ability to send pictures woukd be nice but would require a media service
 
-##### Architecture
+#### Architecture
 At the moment the project exists as a single fastapi app we should be able to have multiple instances on the same or different machines
 
-- [ ] rabbit mq needs to be our layer for asynchronous messaging between nodes
+##### Required 
+- [x] Main Application (user creation and messaging) 
+- [ ] Async Messaging Service (rabbit mq)
+- [ ] Database persistence layer (seperate server)
+- [x] Load balancing solution
+
+##### Nice to have
+- [ ] Media service
+- [ ] Notification Service
