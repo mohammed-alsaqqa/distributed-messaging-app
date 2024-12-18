@@ -2,6 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+.no-scrollbar {
+  scrollbar-width: none;  /* Firefox */
+}
+
 .htmx-indicator{
     display:none;
 }

@@ -29,6 +29,7 @@ At the moment the project exists as a single fastapi app we should be able to ha
 - [ ] Async Messaging Service (rabbit mq)
 - [ ] Database persistence layer (seperate server)
 - [x] Load balancing solution
+- [ ] Security permissions on database
 
 ##### Nice to have
 - [ ] Media service

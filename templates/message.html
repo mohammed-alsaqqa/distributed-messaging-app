@@ -1,21 +1,21 @@
-{% if from_user %}
-<div class="flex justify-end">
-	<div class="flex flex-col w-full max-w-xs leading-1.5 p-2 border-gray-200 bg-blue-300 rounded-s-xl rounded-br-xl">
+{% if message.sender_id == receiver %}
+<div class="flex justify-end" hx-delete="/channels/{{chan}}/message/{{message.message_id}}" hx-swap="outerHTML">
+	<div class=" flex flex-col w-full max-w-xs leading-1.5 p-2 border-gray-200 bg-blue-300 rounded-s-xl rounded-br-xl">
 		<div class="flex items-center space-x-2 rtl:space-x-reverse">
 			<span class="text-sm font-semibold text-gray-900">Me</span>
-			<span class="text-sm font-normal text-gray-500 dark:text-gray-400">{{time | iso_to_time}}</span>
+			<span class="text-sm font-normal text-gray-500 dark:text-gray-400">{{message.sent_at | iso_to_time}}</span>
 		</div>
-		<p class="text-sm font-normal py-2.5 text-gray-900 dark:text-white">{{message}}</p>
+		<p class="text-sm font-normal py-2.5 text-gray-900 dark:text-white">{{message.content}}</p>
 	</div>
 </div>
 {% else %}
 <div class="flex justify-start">
 	<div class="flex flex-col w-full max-w-xs leading-1.5 p-2 border-gray-200 bg-green-200 rounded-e-xl rounded-es-xl">
 		<div class="flex items-center space-x-2 rtl:space-x-reverse">
-			<span class="text-sm font-semibold text-gray-900">{{username}}</span>
-			<span class="text-sm font-normal text-gray-500 dark:text-gray-400">{{time}}</span>
+			<span class="text-sm font-semibold text-gray-900">{{receiver}}</span>
+			<span class="text-sm font-normal text-gray-500 dark:text-gray-400">{{message.sent_at | iso_to_time}}</span>
 		</div>
-		<p class="text-sm font-normal py-2.5 text-gray-900 dark:text-white">{{message}}</p>
+		<p class="text-sm font-normal py-2.5 text-gray-900 dark:text-white">{{message.content}}</p>
 	</div>
 </div>
 {% endif %}

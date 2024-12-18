@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Request, Depends, status, Form
+from fastapi import FastAPI, HTTPException, Request, Depends, Response, status, Form
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -13,6 +13,8 @@ from sqlalchemy.orm import relationship, sessionmaker, Session
 import hashlib
 import uuid
 from typing import Annotated, AsyncGenerator
+
+from starlette.status import HTTP_200_OK
 
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
@@ -129,105 +131,6 @@ def get_user_from_session(token: str, db: Session):
     return None
 
 
-
-# FastAPI app setup
-app = FastAPI()
-app.mount("/static", StaticFiles(directory="static"), name="static")
-
-# Custom Jinja2 filter to convert ISO string to '%H:%M'
-def iso_to_time(iso_string):
-    try:
-        dt = datetime.fromisoformat(iso_string)
-        return dt.strftime("%H:%M")
-    except ValueError:
-        return "Invalid date"
-
-templates = Jinja2Templates(directory="templates")
-templates.env.filters["iso_to_time"] = iso_to_time
-
-
-
-# Middleware for Authentication
-@app.middleware("http")
-async def auth_middleware(request: Request, call_next):
-    if request.url.path not in ["/login", "/register"] and not request.url.path.startswith("/static"):
-        session_token = request.cookies.get("session_token")
-        if not session_token:
-            return RedirectResponse(url="/login")
-        with SessionLocal() as db:
-            user = get_user_from_session(session_token, db)
-            if not user:
-                return RedirectResponse(url="/login")
-            request.state.user = user
-    return await call_next(request)
-
-
-
-class UserCreate(BaseModel):
-    username: str
-    name: str
-    surname: str
-    email: str
-    password: str
-    confirmpassword: str
-
-# Routes
-@app.post("/register")
-async def register(request: Request, user: Annotated[UserCreate, Form()], db: Session = Depends(get_db)):
-    existing_user = get_user_by_username(db, user.username)
-    if existing_user:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
-
-    if user.password != user.confirmpassword:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwords did not match")
-
-    hashed_password = hashlib.sha256(user.password.encode()).hexdigest()
-    new_user = User( username=user.username, password=hashed_password, name=user.name, surname=user.surname, email=user.email)
-
-    db.add(new_user)
-    db.commit()
-    db.refresh(new_user)
-
-    return templates.TemplateResponse(name="register.html", request=request, context={"success": True})
-
-
-@app.post("/login")
-async def login(username: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
-    user = authenticate_user(username, password, db)
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
-
-    session_token = create_session_token(user.username, db)
-    response = JSONResponse({"message": "success"})
-    response.set_cookie(key="session_token", value=session_token, httponly=True)
-    response.headers["HX-Location"] = "/"
-    return response
-
-@app.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request):
-    return templates.TemplateResponse(name="login.html", request=request, context={})
-
-@app.get("/register", response_class=HTMLResponse)
-async def register_page(request: Request):
-    return templates.TemplateResponse(name="register.html", request=request, context={})
-
-
-
-## OKAY LET ME THINK THROUGH THE ORDER OF THINGS
-# - Loading the home page should do the following
-    # fetch all channels and use those in the home page
-
-# - if i am on the home page then i should be able to create a new channel. 
-    # i choose a user to open a channel with and hit create (or maybe don't create until first message sent)
-    # on the server side this post to channels/<new_channel_receiver> creates a new channel and returns that page and maybe pushes the new id url in to the page
-
-# - the new page will establish a connection to the server endpoint for messaging
-    # - i don't know how to send a message onwards
-
-# - the post message will post a new message to the send message endpoint which must persist the message to a database
-    # - and broadcast the message to members of the channel
-
-
 def fetch_user_channels(db: Session, username: str):
     return db.query(Channel).join(ChannelMembers).filter(ChannelMembers.user_id == username).all()
 
@@ -249,14 +152,12 @@ def create_channel(db: Session, channel_id: str, channel_name: str):
 
     db.add(new_channel)
     db.commit()
-    db.refresh(new_channel)
 
 def create_channel_member(db: Session, channel_id: str, username: str):
     new_member = ChannelMembers(channel_id = channel_id, user_id = username)
 
     db.add(new_member)
     db.commit()
-    db.refresh(new_member)
 
 def create_message(db: Session, message_id: str, channel_id: str, sender_id: str, content: str):
     new_message = Messages(message_id = message_id, channel_id = channel_id, sender_id=sender_id, content=content)
@@ -265,6 +166,49 @@ def create_message(db: Session, message_id: str, channel_id: str, sender_id: str
     db.commit()
     db.refresh(new_message)
 
+    return new_message
+
+
+
+################################# FAST API APP INITIALISATION ###################################
+app = FastAPI()
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+
+
+################################# JINJA2 SETUP ###################################
+
+def iso_to_time(iso_string):
+    try:
+        dt = datetime.fromisoformat(iso_string)
+        return dt.strftime("%H:%M")
+    except ValueError:
+        return "Invalid date"
+
+templates = Jinja2Templates(directory="templates")
+templates.env.filters["iso_to_time"] = iso_to_time
+
+
+
+
+
+## OKAY LET ME THINK THROUGH THE ORDER OF THINGS
+# - Loading the home page should do the following
+    # fetch all channels and use those in the home page
+
+# - if i am on the home page then i should be able to create a new channel. 
+    # i choose a user to open a channel with and hit create (or maybe don't create until first message sent)
+    # on the server side this post to channels/<new_channel_receiver> creates a new channel and returns that page and maybe pushes the new id url in to the page
+
+# - the new page will establish a connection to the server endpoint for messaging
+    # - i don't know how to send a message onwards
+
+# - the post message will post a new message to the send message endpoint which must persist the message to a database
+    # - and broadcast the message to members of the channel
+
+
+
+################################# FAKE MESSAGE BROKER ###################################
 
 class MessageBroker:
     def __init__(self):
@@ -274,17 +218,28 @@ class MessageBroker:
     def create_topic(self, topic: str):
         self.topics[topic] = {}
 
-    def render_message(self, from_user, username, message, time):
-        return templates.get_template("message.html").render( from_user=from_user, username=username, message=message, time=time)
+    def render_add_message(self, receiver, message, topic):
+        new_message = templates.get_template("message.html").render(receiver=receiver, message=message, chan=topic)
+        return f"event:messageadded\ndata: {new_message.replace('\n', '')} \n\n"
 
-    async def publish(self, topic, sender, message, time):
+
+    async def publish(self, topic, event, data=""):
         if topic not in self.topics:
             self.create_topic(topic)
 
         topic_subscribers = self.topics[topic].items()
-        for receiver, stream in topic_subscribers:
-            rendered_message = self.render_message(sender == receiver, sender, message, time)
-            await stream.put(rendered_message)
+
+        if event == "add":
+            for receiver, stream in topic_subscribers:
+                add_event = self.render_add_message(receiver, data, topic)
+                await stream.put(add_event)
+        elif event == "delete":
+            for receiver, stream in topic_subscribers:
+                await stream.put("event:messagedeleted\ndata: {message.replace('\n', '')} \n\n")
+        elif event == "edit":
+            for receiver, stream in topic_subscribers:
+                await stream.put("event:messageedited\ndata: \n\n")
+
 
 
     # return a stream queue???
@@ -301,8 +256,8 @@ class MessageBroker:
         # THIS IS A GENERATOR IT CONTINUOUSLY WILL YIELD UNTIL
         try:
             while True:
-                message: str = await queue.get()
-                yield f"data: {message.replace('\n', '')} \n\n" # I think a double \n denotes an end of message
+                serversentevent: str = await queue.get()
+                yield serversentevent
         finally:
             await self.disconnect(topic, username)
 
@@ -315,6 +270,8 @@ class MessageBroker:
 mbroker = MessageBroker()
 
 
+################################# HOME HANDLER ###################################
+
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request, db: Session = Depends(get_db)):
     user = request.state.user
@@ -324,6 +281,77 @@ async def home(request: Request, db: Session = Depends(get_db)):
 
 
 
+
+
+################################## MIDDLEWARE ####################################
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    if request.url.path not in ["/login", "/register"] and not request.url.path.startswith("/static"):
+        session_token = request.cookies.get("session_token")
+        if not session_token:
+            return RedirectResponse(url="/login")
+        with SessionLocal() as db:
+            user = get_user_from_session(session_token, db)
+            if not user:
+                return RedirectResponse(url="/login")
+            request.state.user = user
+    return await call_next(request)
+
+
+################################## REGISTER HANDLER AND MODEL ####################################
+
+class UserCreate(BaseModel):
+    username: str
+    name: str
+    surname: str
+    email: str
+    password: str
+    confirmpassword: str
+
+@app.get("/register", response_class=HTMLResponse)
+async def register_page(request: Request):
+    return templates.TemplateResponse(name="register.html", request=request, context={})
+
+
+@app.post("/register")
+async def register(request: Request, user: Annotated[UserCreate, Form()], db: Session = Depends(get_db)):
+    existing_user = get_user_by_username(db, user.username)
+    if existing_user:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
+
+    if user.password != user.confirmpassword:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwords did not match")
+
+    hashed_password = hashlib.sha256(user.password.encode()).hexdigest()
+    new_user = User( username=user.username, password=hashed_password, name=user.name, surname=user.surname, email=user.email)
+
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    return templates.TemplateResponse(name="register.html", request=request, context={"success": True})
+
+
+################################## LOGIN HANDLERS ####################################
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    return templates.TemplateResponse(name="login.html", request=request, context={})
+
+@app.post("/login")
+async def login(username: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
+    user = authenticate_user(username, password, db)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+
+    session_token = create_session_token(user.username, db)
+    response = JSONResponse({"message": "success"})
+    response.set_cookie(key="session_token", value=session_token, httponly=True)
+    response.headers["HX-Location"] = "/"
+    return response
+
+
+################################# CHANNEL HANDLERS ###################################
 
 @app.get("/channels/@me/{channelid}")
 async def channel(request: Request, channelid: str, db: Session = Depends(get_db)):
@@ -352,25 +380,39 @@ async def new_channel(request: Request, channel_name: str, db: Session = Depends
     create_channel(db, channel_id, channel_name)
     create_channel_member(db, channel_id, request.state.user.username)
 
-    return {"status": "Message sent"}
+    return {"status": "Channel created"}
 
 
+
+################################# MESSAGE HANDLERS ###################################
 
 @app.post("/channels/{channel_id}/message")
 async def send_message(request: Request, channel_id: str, message = Form(...), db: Session = Depends(get_db)):
     username = request.state.user.username
-    time = datetime.now().isoformat()
     channel = fetch_channel(db, username, channel_id)
 
-    create_message(db, str(uuid.uuid4()), channel_id, username, message)
+    message = create_message(db, str(uuid.uuid4()), channel_id, username, message)
 
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    await mbroker.publish(channel_id, username, message, time )
+    await mbroker.publish(channel_id, "add", message)
     return {"status": "Message sent"}
 
+@app.delete("/channels/{channel_id}/message/{message_id}")
+async def delete_message(request: Request, channel_id: str, message_id: str, db: Session = Depends(get_db)):
+    # this is not a secure check but 
 
+    user = request.state.user
+    m = db.query(Messages).filter_by(message_id=message_id, channel_id=channel_id, sender_id=user.username).first()
+    db.delete(m)
+    db.commit()
+
+    await mbroker.publish(channel_id, "delete")
+    return Response(status_code=HTTP_200_OK)
+
+
+################################# SSE HANDLER ###################################
 @app.get("/sse/{channelid}")
 async def sse_endpoint(request: Request, channelid: str, db: Session = Depends(get_db)):
     username = request.state.user.username
