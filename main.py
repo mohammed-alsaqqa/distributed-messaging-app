@@ -34,7 +34,6 @@ Base = declarative_base()
 class Channel(Base):
     __tablename__ = "channels"
     channel_id = Column(String, primary_key=True, index=True)
-    channel_name = Column(String, nullable=False)
     created_at = Column(String, default=datetime.utcnow().isoformat)
 
     # Relationship to ChannelMembers
@@ -44,10 +43,14 @@ class Channel(Base):
     messages = relationship("Messages", back_populates="channel", cascade="all, delete-orphan")
 
 
+
+# TODO: CHANNEL_ID + USER SHOULD BE PRIMARY KEY
+# NOTE: Moved channel name to channel members because the member shoud have ownership
 class ChannelMembers(Base):
     __tablename__ = "channel_members"
     id = Column(Integer, primary_key=True, autoincrement=True)
     channel_id = Column(String, ForeignKey("channels.channel_id"), nullable=False)
+    channel_nickname = Column(String, nullable=False)
     user_id = Column(String, ForeignKey("users.username"), nullable=False)
     joined_at = Column(String, default=datetime.utcnow().isoformat)
 
@@ -108,11 +111,11 @@ def get_db():
 def verify_password(plain_password: str, hashed_password: str):
     return hashlib.sha256(plain_password.encode()).hexdigest() == hashed_password
 
-def get_user_by_username(db: Session, username: str):
+def fetch_user(db: Session, username: str):
     return db.query(User).filter(User.username == username).first()
 
 def authenticate_user(username: str, password: str, db: Session):
-    user = get_user_by_username(db, username)
+    user = fetch_user(db, username)
     if user and verify_password(password, str(user.password)):
         return user
     return None
@@ -131,33 +134,34 @@ def get_user_from_session(token: str, db: Session):
     return None
 
 
+
 def fetch_user_channels(db: Session, username: str):
-    return db.query(Channel).join(ChannelMembers).filter(ChannelMembers.user_id == username).all()
+    return db.query(ChannelMembers).filter(ChannelMembers.user_id == username).all()
 
 def fetch_channel(db: Session, username: str, id: str):
-    return db.query(Channel)\
-            .join(ChannelMembers)\
+    return db.query(ChannelMembers)\
             .filter(ChannelMembers.user_id == username)\
-            .filter(Channel.channel_id == id)\
+            .filter(ChannelMembers.channel_id == id)\
             .first()
+
+def create_channel(db: Session, channel_id: str):
+    new_channel = Channel(channel_id = channel_id)
+
+    db.add(new_channel)
+    db.commit()
+
+def create_channel_member(db: Session, channel_id: str, username: str, channel_nickname):
+    new_member = ChannelMembers(channel_id = channel_id, user_id = username, channel_nickname = channel_nickname)
+
+    db.add(new_member)
+    db.commit()
+
 
 def fetch_channel_messages(db: Session, id: str):
     return db.query(Messages)\
             .join(Channel)\
             .filter(Channel.channel_id == id)\
             .all()
-
-def create_channel(db: Session, channel_id: str, channel_name: str):
-    new_channel = Channel(channel_id = channel_id, channel_name = channel_name)
-
-    db.add(new_channel)
-    db.commit()
-
-def create_channel_member(db: Session, channel_id: str, username: str):
-    new_member = ChannelMembers(channel_id = channel_id, user_id = username)
-
-    db.add(new_member)
-    db.commit()
 
 def create_message(db: Session, message_id: str, channel_id: str, sender_id: str, content: str):
     new_message = Messages(message_id = message_id, channel_id = channel_id, sender_id=sender_id, content=content)
@@ -235,10 +239,14 @@ class MessageBroker:
                 await stream.put(add_event)
         elif event == "delete":
             for receiver, stream in topic_subscribers:
-                await stream.put("event:messagedeleted\ndata: {message.replace('\n', '')} \n\n")
+                await stream.put("event:messagedeleted\ndata: \n\n")
         elif event == "edit":
             for receiver, stream in topic_subscribers:
                 await stream.put("event:messageedited\ndata: \n\n")
+        elif event == "refresh":
+            print(len(topic_subscribers))
+            for receiver, stream in topic_subscribers:
+                await stream.put("event:refresh\ndata: \n\n")
 
 
 
@@ -275,7 +283,6 @@ mbroker = MessageBroker()
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request, db: Session = Depends(get_db)):
     user = request.state.user
-    print(user.username)
     users_channels = fetch_user_channels(db, user.username)
     return templates.TemplateResponse(name="index.html", request=request, context={"user": user, "channels": users_channels})
 
@@ -315,7 +322,7 @@ async def register_page(request: Request):
 
 @app.post("/register")
 async def register(request: Request, user: Annotated[UserCreate, Form()], db: Session = Depends(get_db)):
-    existing_user = get_user_by_username(db, user.username)
+    existing_user = fetch_user(db, user.username)
     if existing_user:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
 
@@ -353,6 +360,17 @@ async def login(username: str = Form(...), password: str = Form(...), db: Sessio
 
 ################################# CHANNEL HANDLERS ###################################
 
+@app.get("/channels/@me/friends")
+async def get_friends_page(request: Request, db: Session = Depends(get_db)):
+    user = request.state.user
+    users_channels = fetch_user_channels(db, user.username)
+
+    return templates.TemplateResponse(
+            name="friends.html", 
+            request=request, 
+            context={ "user": user, "channels": users_channels, })
+
+
 @app.get("/channels/@me/{channelid}")
 async def channel(request: Request, channelid: str, db: Session = Depends(get_db)):
     user = request.state.user
@@ -373,14 +391,37 @@ async def channel(request: Request, channelid: str, db: Session = Depends(get_db
                 "active_channel": active_channel
             })
 
-@app.post("/channels/@me/{channel_name}/")
-async def new_channel(request: Request, channel_name: str, db: Session = Depends(get_db)):
+@app.post("/channels/@me/{username}")
+async def new_channel(request: Request, username: str, db: Session = Depends(get_db)):
     channel_id = str(uuid.uuid4()) 
 
-    create_channel(db, channel_id, channel_name)
-    create_channel_member(db, channel_id, request.state.user.username)
+    verified_username = fetch_user(db, username)
+    if not verified_username:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User {username} does not exist")
 
-    return {"status": "Channel created"}
+    create_channel(db, channel_id)
+    create_channel_member(db, channel_id, username, request.state.user.username)
+    create_channel_member(db, channel_id, request.state.user.username, username)
+
+    await mbroker.publish(username, "refresh")
+
+    r = Response(status_code=status.HTTP_200_OK, headers={"HX-Location" : f"/channels/@me/{channel_id}"})
+    return r
+
+
+@app.get("/users")
+async def get_users(request: Request, user_string: str, db: Session = Depends(get_db)):
+    requestinguser = request.state.user.username
+    if len(user_string) < 1:
+        return  templates.TemplateResponse(name="userlist.html", request = request, context = {"users": []})
+
+    users = db.query(User)\
+            .filter(
+                    User.username.contains(user_string), 
+                    User.username != requestinguser
+            ).all()
+
+    return  templates.TemplateResponse(name="userlist.html", request = request, context = {"users": users})
 
 
 
@@ -399,6 +440,7 @@ async def send_message(request: Request, channel_id: str, message = Form(...), d
     await mbroker.publish(channel_id, "add", message)
     return {"status": "Message sent"}
 
+
 @app.delete("/channels/{channel_id}/message/{message_id}")
 async def delete_message(request: Request, channel_id: str, message_id: str, db: Session = Depends(get_db)):
     # this is not a secure check but 
@@ -412,9 +454,24 @@ async def delete_message(request: Request, channel_id: str, message_id: str, db:
     return Response(status_code=HTTP_200_OK)
 
 
-################################# SSE HANDLER ###################################
+################################# SSE HANDLERS ###################################
+
+# NOT SURE YET IF BEST IDEA IN THE WORLD BUT IF A USER HAS A TOPIC THEN WE CAN PUSH EVENTS TO THEM ONLY
+@app.get("/sse/app")
+async def sse_app_endpoint(request: Request, db: Session = Depends(get_db)):
+    username = request.state.user.username if request.state.user.username else ""
+    user = fetch_user(db, username)
+
+    if not user:
+        raise HTTPException(status_code=404, detail="Could not find user found")
+
+    event_generator = mbroker.subscribe(username, username)
+
+    return StreamingResponse(event_generator, media_type="text/event-stream")
+
+
 @app.get("/sse/{channelid}")
-async def sse_endpoint(request: Request, channelid: str, db: Session = Depends(get_db)):
+async def sse_channel_endpoint(request: Request, channelid: str, db: Session = Depends(get_db)):
     username = request.state.user.username
     channel = fetch_channel(db, username, channelid)
     if not channel:
@@ -423,3 +480,5 @@ async def sse_endpoint(request: Request, channelid: str, db: Session = Depends(g
     event_generator = mbroker.subscribe(username,channelid)
 
     return StreamingResponse(event_generator, media_type="text/event-stream")
+
+
