@@ -34,3 +34,7 @@ At the moment the project exists as a single fastapi app we should be able to ha
 ##### Nice to have
 - [ ] Media service
 - [ ] Notification Service (Can notify a user of new chats atm but nothing else)
+
+#### BUGS
+
+- [ ] The fake broker only allows one connection per user account.. in rabbit mq this should be resolved
