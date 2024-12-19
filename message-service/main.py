@@ -19,8 +19,9 @@ from starlette.status import HTTP_200_OK
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-db_url = "sqlite:///./application.db"
-engine = create_engine(db_url, connect_args={"check_same_thread": False})
+# Updated DATABASE_URL for PostgreSQL
+db_url = "postgresql://user:password@db:5432/mydatabase"
+engine = create_engine(db_url)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -92,7 +93,7 @@ class User(Base):
 class SessionToken(Base):
     __tablename__ = "session_tokens"
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.username"), nullable=False)
+    user_id = Column(String, ForeignKey("users.username"), nullable=False)
     token = Column(String, unique=True, index=True)
     created_at = Column(String, default=datetime.utcnow().isoformat)
 
