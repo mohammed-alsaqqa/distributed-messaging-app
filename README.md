@@ -14,10 +14,10 @@
 - [ ] I also maybe need a way to add friends so you can search users to chat to
 
 #### chat functionality
-- [ ] I need a way to open up individual to individual chats without fear of it crossing in to someone elses
+- [x] I need a way to open up individual to individual chats without fear of it crossing in to someone elses
 - [x] I need persistent chat rooms and groups so I need a database
 - [x] persistence messaging
-- [ ] ability to delete messages
+- [x] ability to delete messages
 - [ ] ability to edit messages
 - [ ] ability to send pictures woukd be nice but would require a media service
 
@@ -33,4 +33,4 @@ At the moment the project exists as a single fastapi app we should be able to ha
 
 ##### Nice to have
 - [ ] Media service
-- [ ] Notification Service
+- [ ] Notification Service (Can notify a user of new chats atm but nothing else)
