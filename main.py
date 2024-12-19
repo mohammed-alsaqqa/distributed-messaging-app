@@ -251,7 +251,7 @@ class MessageBroker:
 
 
     # return a stream queue???
-    async def subscribe(self, username: str, topic: str) -> AsyncGenerator[str]:
+    async def subscribe(self, username: str, topic: str):
         if topic not in self.topics:
             self.create_topic(topic)
 
