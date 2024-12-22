@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI, HTTPException, Request, Depends, Response, status, Form
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,17 +20,10 @@ from starlette.status import HTTP_200_OK
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-# Updated DATABASE_URL for PostgreSQL
-db_url = "postgresql://user:password@db:5432/mydatabase"
+# Get the DATABASE_URL from environment variables
+db_url = os.getenv("DATABASE_URL", "sqlite:///./application.db")  # Default to SQLite if not set
 engine = create_engine(db_url)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-Base = declarative_base()
-
-from sqlalchemy import Column, String, Integer, ForeignKey
-from sqlalchemy.orm import relationship
-from sqlalchemy.ext.declarative import declarative_base
-from datetime import datetime
-
 Base = declarative_base()
 
 class Channel(Base):
