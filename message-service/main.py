@@ -17,6 +17,12 @@ from typing import Annotated, AsyncGenerator
 
 from starlette.status import HTTP_200_OK
 
+import aio_pika
+from aio_pika import ExchangeType, Message, DeliveryMode
+
+from fastapi.templating import Jinja2Templates
+
+
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
@@ -168,6 +174,15 @@ def create_message(db: Session, message_id: str, channel_id: str, sender_id: str
     return new_message
 
 
+def get_all_members_for_channel(db: Session, channel_id: str) -> list[str]:
+    """
+    Returns all user_ids (i.e., usernames) for every member in the specified channel.
+    """
+    # Fetch all rows in ChannelMembers for the given channel_id
+    members = db.query(ChannelMembers).filter(ChannelMembers.channel_id == channel_id).all()
+
+    # Extract just the user_id from each record
+    return [m.user_id for m in members]
 
 ################################# FAST API APP INITIALISATION ###################################
 app = FastAPI()
@@ -207,73 +222,234 @@ templates.env.filters["iso_to_time"] = iso_to_time
 
 
 
-################################# FAKE MESSAGE BROKER ###################################
-
-class MessageBroker:
-    def __init__(self):
-        # {topics: subscribers_set}
-        self.topics = {}
-
-    def create_topic(self, topic: str):
-        self.topics[topic] = {}
-
-    def render_add_message(self, receiver, message, topic):
-        new_message = templates.get_template("message.html").render(receiver=receiver, message=message, chan=topic)
-        return f"event:messageadded\ndata: {new_message.replace('\n', '')} \n\n"
-
-
-    async def publish(self, topic, event, data=""):
-        if topic not in self.topics:
-            self.create_topic(topic)
-
-        topic_subscribers = self.topics[topic].items()
-
-        if event == "add":
-            for receiver, stream in topic_subscribers:
-                add_event = self.render_add_message(receiver, data, topic)
-                await stream.put(add_event)
-        elif event == "delete":
-            for receiver, stream in topic_subscribers:
-                await stream.put("event:messagedeleted\ndata: \n\n")
-        elif event == "edit":
-            for receiver, stream in topic_subscribers:
-                await stream.put("event:messageedited\ndata: \n\n")
-        elif event == "refresh":
-            print(len(topic_subscribers))
-            for receiver, stream in topic_subscribers:
-                await stream.put("event:refresh\ndata: \n\n")
 
 
 
-    # return a stream queue???
-    async def subscribe(self, username: str, topic: str):
-        if topic not in self.topics:
-            self.create_topic(topic)
-
-        # Create new queue
-        queue = asyncio.Queue()
-
-        # Add user and async queue to topic
-        self.topics[topic].update( {username: queue})
-
-        # THIS IS A GENERATOR IT CONTINUOUSLY WILL YIELD UNTIL
-        try:
-            while True:
-                serversentevent: str = await queue.get()
-                yield serversentevent
-        finally:
-            await self.disconnect(topic, username)
-
-
-    async def disconnect(self, topic: str, username: str):
-        self.topics[topic].pop(username)
+################## RABBITMQ ####################
 
 
 
-mbroker = MessageBroker()
+
+
+class RabbitMQMessageBroker:
+
+    def __init__(self,
+                 amqp_url: str = "amqp://guest:guest@localhost/",
+                 exchange_name: str = "chat_exchange",
+                 templates: Jinja2Templates = None):
+        self.amqp_url = amqp_url
+        self.exchange_name = exchange_name
+        self.templates = templates
+
+        self.connection: aio_pika.RobustConnection | None = None
+        self.channel: aio_pika.RobustChannel | None = None
+        self.exchange: aio_pika.Exchange | None = None
+
+        # We'll store (channel_id, username) -> queue so we can do .disconnect()
+        self.queues = {}
+
+    async def connect(self):
+        """
+        Called once at startup (@app.on_event("startup")) to connect and declare the exchange.
+        """
+        self.connection = await aio_pika.connect_robust(self.amqp_url)
+        self.channel = await self.connection.channel()
+        await self.channel.set_qos(prefetch_count=0)
+
+
+        self.exchange = await self.channel.declare_exchange(
+            self.exchange_name,
+            ExchangeType.TOPIC,
+            durable=True
+        )
+
+    def get_all_members_for_channel(self, channel_id: str) -> list[str]:
+        with SessionLocal() as db:
+            members = db.query(ChannelMembers).filter(ChannelMembers.channel_id == channel_id).all()
+            return [m.user_id for m in members]
+
+    def render_add_message(self, receiver_username: str, message, channel_id: str) -> str:
+
+        rendered_html = self.templates.get_template("message.html").render(
+            receiver=receiver_username,  # used in your message.html for "Me vs. Other"
+            message=message,
+            chan=channel_id,
+        )
+        # SSE event format
+        return f"event:messageadded\ndata: {rendered_html.replace('\n', '')}\n\n"
+
+    async def publish(self, channel_id: str, event: str, message=None):
+        """
+        Multi-publish approach:
+        1) Get all usernames in channel_id.
+        2) For each user, render the snippet with the correct "receiver".
+        3) Publish it with routing_key=f"{channel_id}.{that_user}.{event}".
+        """
+        if not self.exchange:
+            raise RuntimeError("RabbitMQ exchange not declared. Did you forget to call connect()?")
+
+        all_users = self.get_all_members_for_channel(channel_id)
+
+        for user_name in all_users:
+            # Build SSE text
+            if event == "add":
+                sse_text = self.render_add_message(user_name, message, channel_id)
+            elif event == "delete":
+                sse_text = "event:messagedeleted\ndata:\n\n"
+            elif event == "edit":
+                sse_text = "event:messageedited\ndata:\n\n"
+            elif event == "refresh":
+                sse_text = "event:refresh\ndata:\n\n"
+            else:
+                sse_text = f"event:unknown\ndata:{event}\n\n"
+
+            msg = Message(
+                body=sse_text.encode("utf-8"),
+                delivery_mode=DeliveryMode.NOT_PERSISTENT
+            )
+
+            # e.g. "f'{channel_id}.{user_name}.{event}'" => "12345.bob.add"
+            if channel_id is None:
+
+                routing_key = f"{user_name}.{event}"
+            else:
+                routing_key = f"{channel_id}.{user_name}.{event}"
+            print(f"Publishing to {routing_key} with event={event}")
+            await self.exchange.publish(msg, routing_key=routing_key)
+
+    async def subscribe(self, username: str, channel_id: str):
+        """
+        Return an async generator that yields SSE lines for (channel_id, username).
+        We bind "channel_id.username.{event}" so that only messages specifically
+        rendered for this user appear.
+        """
+        if not self.channel or not self.exchange:
+            raise RuntimeError("RabbitMQ channel/exchange not connected or declared.")
+
+        queue_name = f"{channel_id}_{username}"
+        # If we haven't declared it yet, do so
+        if (channel_id, username) not in self.queues:
+            queue = await self.channel.declare_queue(
+                name=queue_name,
+                # exclusive=True,
+                # auto_delete=True,
+                durable=False
+            )
+            # We bind for each event type:
+            for evt in ["add", "delete", "edit", "refresh"]:
+                rk = f"{channel_id}.{username}.{evt}"
+                print(f"Binding queue {queue_name} to {rk}")
+                await queue.bind(self.exchange, routing_key=rk)
+
+            self.queues[(channel_id, username)] = queue
+        else:
+            queue = self.queues[(channel_id, username)]
+
+        # SSE generator
+        async with queue.iterator() as queue_iter:
+            try:
+                async for raw_msg in queue_iter:
+                    async with raw_msg.process():
+                        yield raw_msg.body.decode("utf-8")
+            finally:
+                print(f"Disconnecting {queue_name}")
+                await self.disconnect(channel_id, username)
+
+    async def subscribe_app(self, username: str):
+        """
+        A separate subscription method for user-level (app-level) events.
+        For instance, 'refresh' events that say 'a new channel is available.'
+        Returns an async generator that yields SSE lines for this user.
+        """
+        if not self.channel or not self.exchange:
+            raise RuntimeError("RabbitMQ channel/exchange not connected or declared.")
+
+        # We'll store the queue in a different dict key, or reuse self.queues with a different index.
+        # For instance: (username, "app") instead of (channel_id, username).
+        queue_key = (username, "app")
+
+        # Create a unique queue name for user-level events
+        queue_name = f"user_app_{username}"
+
+        # If we haven't already declared this queue, do it now
+        if queue_key not in self.queues:
+            queue = await self.channel.declare_queue(
+                name=queue_name,
+                # exclusive=True,  # ephemeral
+                # auto_delete=True,  # queue removed automatically when no consumers
+                durable=False
+            )
+            # For example, you might only care about "refresh" events for the user
+            # or any other event type you want at the user level
+            for evt in ["refresh"]:
+                # We'll publish with routing_key = f"{username}.{evt}"
+                rk = f"{username}.{evt}"
+                await queue.bind(self.exchange, routing_key=rk)
+
+            self.queues[queue_key] = queue
+        else:
+            queue = self.queues[queue_key]
+
+        # This pattern yields SSE lines from the queue
+        async with queue.iterator() as queue_iter:
+            try:
+                async for raw_msg in queue_iter:
+                    async with raw_msg.process():
+                        yield raw_msg.body.decode("utf-8")
+            finally:
+                await self.disconnect_app(username)
+
+    async def publish_app_event(self, username: str, event: str, data=""):
+        if not self.exchange:
+            raise RuntimeError("Broker not connected yet.")
+
+        # For 'refresh', maybe we just do a small SSE message
+        if event == "refresh":
+            sse_text = "event:refresh\ndata:\n\n"
+        else:
+            sse_text = f"event:unknown\ndata:{event}\n\n"
+
+        msg = Message(body=sse_text.encode("utf-8"))
+        routing_key = f"{username}.{event}"
+        await self.exchange.publish(msg, routing_key=routing_key)
+
+    async def disconnect_app(self, username: str):
+        """
+        Cleanup method specifically for user-level app queues.
+        """
+        queue_key = (username, "app")
+        queue = self.queues.pop(queue_key, None)
+        if queue:
+            try:
+                await queue.delete(if_unused=False, if_empty=False)
+            except Exception:
+                pass
+
+
+
+mbroker = RabbitMQMessageBroker(
+    amqp_url="amqp://guest:guest@localhost/",
+    exchange_name="chat_exchange",
+    templates=templates
+)
+
+@app.on_event("startup")
+async def on_startup():
+    await mbroker.connect()
+
+
+
+
+
 
 
 ################################# HOME HANDLER ###################################
+
+
+
+
+
+
 
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request, db: Session = Depends(get_db)):
@@ -397,8 +573,8 @@ async def new_channel(request: Request, username: str, db: Session = Depends(get
     create_channel(db, channel_id)
     create_channel_member(db, channel_id, username, request.state.user.username)
     create_channel_member(db, channel_id, request.state.user.username, username)
-
-    await mbroker.publish(username, "refresh")
+    print(username, "is a member of", channel_id)
+    await mbroker.publish_app_event(username, "refresh")
 
     r = Response(status_code=status.HTTP_200_OK, headers={"HX-Location" : f"/channels/@me/{channel_id}"})
     return r
@@ -445,7 +621,7 @@ async def delete_message(request: Request, channel_id: str, message_id: str, db:
     db.delete(m)
     db.commit()
 
-    await mbroker.publish(channel_id, "delete")
+    await mbroker.publish(channel_id, "delete", m)
     return Response(status_code=HTTP_200_OK)
 
 
@@ -460,7 +636,7 @@ async def sse_app_endpoint(request: Request, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=404, detail="Could not find user found")
 
-    event_generator = mbroker.subscribe(username, username)
+    event_generator = mbroker.subscribe_app(username)
 
     return StreamingResponse(event_generator, media_type="text/event-stream")
 
