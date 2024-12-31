@@ -192,8 +192,14 @@ def get_all_members_for_channel(db: Session, channel_id: str) -> list[Column[str
 
 ################################# FAST API APP INITIALISATION ###################################
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await mbroker.connect()
+    yield
+    if mbroker.connection:
+        await mbroker.connection.close()
 
-app = FastAPI()
+app = FastAPI(lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
@@ -423,7 +429,7 @@ class RabbitMQClient:
 
 
 mbroker = RabbitMQClient(
-    amqp_url="amqp://guest:guest@localhost/",
+    amqp_url="amqp://guest:guest@rabbitmq/",
     exchange_name="chat_exchange",
     templates=templates
 )
@@ -432,12 +438,8 @@ mbroker = RabbitMQClient(
 ################################# HOME HANDLER ###################################
 
 
-@asynccontextmanager
-async def lifespan():
-    await mbroker.connect()
-    yield
-    if mbroker.connection:
-        await mbroker.connection.close()
+
+
 
 
 @app.get("/", response_class=HTMLResponse)

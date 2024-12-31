@@ -9,6 +9,7 @@ services:
       DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
     depends_on:
       - db
+      - rabbitmq
 
   app2:
     build:
@@ -20,6 +21,7 @@ services:
       DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
     depends_on:
       - db
+      - rabbitmq
 
   app3:
     build:
@@ -31,6 +33,7 @@ services:
       DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
     depends_on:
       - db
+      - rabbitmq
 
   db:
     image: postgres:13
@@ -42,6 +45,14 @@ services:
       - postgres_data:/var/lib/postgresql/data
     ports:
       - "5432:5432"
+    depends_on:
+      - rabbitmq
+
+  rabbitmq:
+    image: rabbitmq:management
+    ports:
+      - "5672:5672"     # RabbitMQ message broker port
+      - "15672:15672"   # management UI port
 
 volumes:
   postgres_data:
