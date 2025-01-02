@@ -9,7 +9,7 @@ services:
       DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
     depends_on:
       - db
-      - rabbitmq
+      - redis
 
   app2:
     build:
@@ -21,7 +21,7 @@ services:
       DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
     depends_on:
       - db
-      - rabbitmq
+      - redis
 
   app3:
     build:
@@ -33,7 +33,7 @@ services:
       DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
     depends_on:
       - db
-      - rabbitmq
+      - redis
 
   db:
     image: postgres:13
@@ -46,13 +46,19 @@ services:
     ports:
       - "5432:5432"
     depends_on:
-      - rabbitmq
+      - redis
 
-  rabbitmq:
-    image: rabbitmq:management
+#  rabbitmq:
+#    image: rabbitmq:management
+#    ports:
+#      - "5672:5672"     # RabbitMQ message broker port
+#      - "15672:15672"   # management UI port
+
+  redis:
+    image: "redis:6.2"
     ports:
-      - "5672:5672"     # RabbitMQ message broker port
-      - "15672:15672"   # management UI port
+      - "6379:6379"
+
 
 volumes:
   postgres_data:

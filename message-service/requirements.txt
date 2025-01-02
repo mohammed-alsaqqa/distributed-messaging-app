@@ -39,5 +39,5 @@ uvicorn==0.33.0
 uvloop==0.21.0
 watchfiles==1.0.3
 websockets==14.1
-
+redis==5.2.1
 aio-pika~=9.5.4

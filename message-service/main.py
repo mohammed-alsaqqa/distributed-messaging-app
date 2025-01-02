@@ -21,7 +21,8 @@ import aio_pika
 from aio_pika import ExchangeType, Message, DeliveryMode
 
 from fastapi.templating import Jinja2Templates
-
+# Import the RedisClient
+import redis.asyncio as redis
 
 ############################################### DATABASE STUFF ######################################################
 
@@ -195,9 +196,11 @@ def get_all_members_for_channel(db: Session, channel_id: str) -> list[Column[str
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await mbroker.connect()
-    yield
-    if mbroker.connection:
-        await mbroker.connection.close()
+    try:
+        yield
+    finally:
+        await mbroker.disconnect()
+
 
 app = FastAPI(lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -233,47 +236,46 @@ templates.env.filters["iso_to_time"] = iso_to_time
 ################## RABBITMQ ####################
 
 
-class RabbitMQClient:
+import asyncio
+import json
+from typing import AsyncGenerator
 
-    def __init__(self, templates: Jinja2Templates, amqp_url: str = "amqp://guest:guest@localhost/", exchange_name: str = "chat_exchange"):
-        self.amqp_url = amqp_url
-        self.exchange_name = exchange_name
+import redis.asyncio as redis
+from fastapi.templating import Jinja2Templates
+
+# Ensure SessionLocal and other imports are present
+from sqlalchemy.orm import Session
+
+# Assuming get_all_members_for_channel is defined as in your original code
+
+class RedisClient:
+    def __init__(self, templates: Jinja2Templates, redis_url: str = "redis://localhost:6379", prefix: str = "chat"):
+        self.redis_url = redis_url
+        self.prefix = prefix
         self.templates = templates
-
-        self.connection = None
-        self.channel = None
-        self.exchange = None
-
-        # We'll store (channel_id, username) -> queue so we can do .disconnect()
-        self.queues = {}
+        self.redis = None
 
     async def connect(self):
-        """
-        Called once at startup (@app.on_event("startup")) to connect and declare the exchange.
-        """
-        self.connection = await aio_pika.connect_robust(
-                self.amqp_url)
-        self.channel = await self.connection.channel()
-        await self.channel.set_qos(prefetch_count=0)
+        self.redis = redis.Redis.from_url(self.redis_url, decode_responses=True)
+        # Test the connection
+        try:
+            await self.redis.ping()
+        except Exception as e:
+            raise RuntimeError(f"Could not connect to Redis: {e}")
 
+    async def disconnect(self):
+        if self.redis:
+            await self.redis.close()
 
-        self.exchange = await self.channel.declare_exchange(
-            self.exchange_name,
-            ExchangeType.TOPIC,
-            durable=True
-        )
+    def get_channel_name(self, channel_id: str, username: str, event: str) -> str:
+        return f"{self.prefix}:{channel_id}:{username}:{event}"
 
-    def get_all_members_for_channel(self, channel_id: str) -> list[str]:
-        with SessionLocal() as db:
-            members = db.query(ChannelMembers).filter(ChannelMembers.channel_id == channel_id).all()
-            return [
-                    m.user_id for m in members
-                ]
+    def get_app_channel_name(self, username: str, event: str) -> str:
+        return f"{self.prefix}:app:{username}:{event}"
 
     def render_add_message(self, receiver_username: str, message, channel_id: str) -> str:
-
         rendered_html = self.templates.get_template("message.html").render(
-            receiver=receiver_username,  # used in your message.html for "Me vs. Other"
+            receiver=receiver_username,
             message=message,
             chan=channel_id,
         )
@@ -282,20 +284,16 @@ class RabbitMQClient:
 
     async def publish(self, channel_id: str, event: str, message=None):
         """
-        Multi-publish approach:
-        1) Get all usernames in channel_id.
-        2) For each user, render the snippet with the correct "receiver".
-        3) Publish it with routing_key=f"{channel_id}.{that_user}.{event}".
+        Publish a message to all users in the channel.
         """
-        if not self.exchange:
-            raise RuntimeError("RabbitMQ exchange not declared. Did you forget to call connect()?")
+        # Get all users in the channel
+        with SessionLocal() as db:
+            all_users = get_all_members_for_channel(db, channel_id)
 
-        all_users = self.get_all_members_for_channel(channel_id)
-
-        for user_name in all_users:
-            # Build SSE text
-            if event == "add":
-                sse_text = self.render_add_message(user_name, message, channel_id)
+        # For each user, publish to their specific channel
+        for username in all_users:
+            if event == "add" and message:
+                sse_text = self.render_add_message(username, message, channel_id)
             elif event == "delete":
                 sse_text = "event:messagedeleted\ndata:\n\n"
             elif event == "edit":
@@ -305,141 +303,66 @@ class RabbitMQClient:
             else:
                 sse_text = f"event:unknown\ndata:{event}\n\n"
 
-            msg = Message(
-                body=sse_text.encode("utf-8"),
-                delivery_mode=DeliveryMode.NOT_PERSISTENT
-            )
-
-            # e.g. "f'{channel_id}.{user_name}.{event}'" => "12345.bob.add"
-            if channel_id is None:
-                routing_key = f"{user_name}.{event}"
-            else:
-                routing_key = f"{channel_id}.{user_name}.{event}"
-            print(f"Publishing to {routing_key} with event={event}")
-            await self.exchange.publish(msg, routing_key=routing_key)
-
-    async def subscribe(self, username: str, channel_id: str):
-        """
-        Return an async generator that yields SSE lines for (channel_id, username).
-        We bind "channel_id.username.{event}" so that only messages specifically
-        rendered for this user appear.
-        """
-        if not self.channel or not self.exchange:
-            raise RuntimeError("RabbitMQ channel/exchange not connected or declared.")
-
-        queue_name = f"{channel_id}_{username}"
-        # If we haven't declared it yet, do so
-        if (channel_id, username) not in self.queues:
-            queue = await self.channel.declare_queue(
-                name=queue_name,
-                # exclusive=True,
-                # auto_delete=True,
-                durable=False
-            )
-            # We bind for each event type:
-            for evt in ["add", "delete", "edit", "refresh"]:
-                rk = f"{channel_id}.{username}.{evt}"
-                print(f"Binding queue {queue_name} to {rk}")
-                await queue.bind(self.exchange, routing_key=rk)
-
-            self.queues[(channel_id, username)] = queue
-        else:
-            queue = self.queues[(channel_id, username)]
-
-        # SSE generator
-        async with queue.iterator() as queue_iter:
-            try:
-                async for raw_msg in queue_iter:
-                    async with raw_msg.process():
-                        yield raw_msg.body.decode("utf-8")
-            finally:
-                print(f"Disconnecting {queue_name}")
-                await self.disconnect(channel_id, username)
-
-    async def subscribe_app(self, username: str):
-        """
-        A separate subscription method for user-level (app-level) events.
-        For instance, 'refresh' events that say 'a new channel is available.'
-        Returns an async generator that yields SSE lines for this user.
-        """
-        if not self.channel or not self.exchange:
-            raise RuntimeError("RabbitMQ channel/exchange not connected or declared.")
-
-        # We'll store the queue in a different dict key, or reuse self.queues with a different index.
-        # For instance: (username, "app") instead of (channel_id, username).
-        queue_key = (username, "app")
-
-        # Create a unique queue name for user-level events
-        queue_name = f"user_app_{username}"
-
-        # If we haven't already declared this queue, do it now
-        if queue_key not in self.queues:
-            queue = await self.channel.declare_queue(
-                name=queue_name,
-                # exclusive=True,  # ephemeral
-                # auto_delete=True,  # queue removed automatically when no consumers
-                durable=False
-            )
-            # For example, you might only care about "refresh" events for the user
-            # or any other event type you want at the user level
-            for evt in ["refresh"]:
-                # We'll publish with routing_key = f"{username}.{evt}"
-                rk = f"{username}.{evt}"
-                await queue.bind(self.exchange, routing_key=rk)
-
-            self.queues[queue_key] = queue
-        else:
-            queue = self.queues[queue_key]
-
-        # This pattern yields SSE lines from the queue
-        async with queue.iterator() as queue_iter:
-            try:
-                async for raw_msg in queue_iter:
-                    async with raw_msg.process():
-                        yield raw_msg.body.decode("utf-8")
-            finally:
-                await self.disconnect_app(username)
+            channel_name = self.get_channel_name(channel_id, username, event)
+            await self.redis.publish(channel_name, sse_text)
 
     async def publish_app_event(self, username: str, event: str, data=""):
-        if not self.exchange:
-            raise RuntimeError("Broker not connected yet.")
-
-        # For 'refresh', maybe we just do a small SSE message
+        """
+        Publish a user-level app event, such as 'refresh'.
+        """
         if event == "refresh":
             sse_text = "event:refresh\ndata:\n\n"
         else:
             sse_text = f"event:unknown\ndata:{event}\n\n"
 
-        msg = Message(body=sse_text.encode("utf-8"))
-        routing_key = f"{username}.{event}"
-        await self.exchange.publish(msg, routing_key=routing_key)
+        channel_name = self.get_app_channel_name(username, event)
+        await self.redis.publish(channel_name, sse_text)
 
-    async def disconnect_app(self, username: str):
+    async def subscribe(self, username: str, channel_id: str) -> AsyncGenerator[str, None]:
         """
-        Cleanup method specifically for user-level app queues.
+        Subscribe to Redis channels for a specific user and channel.
+        Yields SSE formatted messages.
         """
-        queue_key = (username, "app")
-        queue = self.queues.pop(queue_key, None)
-        if queue:
-            try:
-                await queue.delete(if_unused=False, if_empty=False)
-            except Exception:
-                pass
+        pubsub = self.redis.pubsub()
+        # Subscribe to all relevant events for this user and channel
+        events = ["add", "delete", "edit", "refresh"]
+        channels = [self.get_channel_name(channel_id, username, evt) for evt in events]
+        await pubsub.subscribe(*channels)
+        try:
+            async for message in pubsub.listen():
+                if message['type'] == 'message':
+                    yield message['data']
+        finally:
+            await pubsub.unsubscribe(*channels)
+            await pubsub.close()
+
+    async def subscribe_app(self, username: str) -> AsyncGenerator[str, None]:
+        """
+        Subscribe to Redis channels for user-level app events.
+        Yields SSE formatted messages.
+        """
+        pubsub = self.redis.pubsub()
+        events = ["refresh"]
+        channels = [self.get_app_channel_name(username, evt) for evt in events]
+        await pubsub.subscribe(*channels)
+        try:
+            async for message in pubsub.listen():
+                if message['type'] == 'message':
+                    yield message['data']
+        finally:
+            await pubsub.unsubscribe(*channels)
+            await pubsub.close()
 
 
 
-mbroker = RabbitMQClient(
-    amqp_url="amqp://guest:guest@rabbitmq/",
-    exchange_name="chat_exchange",
+mbroker = RedisClient(
+    redis_url="redis://redis:6379",
     templates=templates
 )
 
 
+
 ################################# HOME HANDLER ###################################
-
-
-
-
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -447,9 +370,6 @@ async def home(request: Request, db: Session = Depends(get_db)):
     user = request.state.user
     users_channels = fetch_user_channels(db, user.username)
     return templates.TemplateResponse(name="index.html", request=request, context={"user": user, "channels": users_channels})
-
-
-
 
 
 ################################## MIDDLEWARE ####################################
@@ -553,9 +473,15 @@ async def channel(request: Request, channelid: str, db: Session = Depends(get_db
                 "active_channel": active_channel
             })
 
+
+
 @app.post("/channels/@me/{username}")
-async def new_channel(request: Request, username: str, db: Session = Depends(get_db)):
-    channel_id = str(uuid.uuid4()) 
+async def new_channel(
+        request: Request,
+        username: str,
+        db: Session = Depends(get_db)
+):
+    channel_id = str(uuid.uuid4())
 
     verified_username = fetch_user(db, username)
     if not verified_username:
@@ -565,10 +491,17 @@ async def new_channel(request: Request, username: str, db: Session = Depends(get
     create_channel_member(db, channel_id, username, request.state.user.username)
     create_channel_member(db, channel_id, request.state.user.username, username)
     print(username, "is a member of", channel_id)
+
+    # Publish refresh event to the new user
     await mbroker.publish_app_event(username, "refresh")
 
-    r = Response(status_code=status.HTTP_200_OK, headers={"HX-Location" : f"/channels/@me/{channel_id}"})
-    return r
+    # Additionally, notify existing members about the new channel
+    existing_members = get_all_members_for_channel(db, channel_id)
+    for member in existing_members:
+        if member != username:
+            await mbroker.publish_app_event(member, "refresh")
+
+    return Response(status_code=status.HTTP_200_OK, headers={"HX-Location": f"/channels/@me/{channel_id}"})
 
 
 @app.get("/users")
@@ -590,25 +523,36 @@ async def get_users(request: Request, user_string: str, db: Session = Depends(ge
 ################################# MESSAGE HANDLERS ###################################
 
 @app.post("/channels/{channel_id}/message")
-async def send_message(request: Request, channel_id: str, message = Form(...), db: Session = Depends(get_db)):
+async def send_message(
+    request: Request,
+    channel_id: str,
+    message: str = Form(...),
+    db: Session = Depends(get_db)
+):
     username = request.state.user.username
     channel = fetch_channel(db, username, channel_id)
-
-    message = create_message(db, str(uuid.uuid4()), channel_id, username, message)
 
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    await mbroker.publish(channel_id, "add", message)
+    message_obj = create_message(db, str(uuid.uuid4()), channel_id, username, message)
+
+    await mbroker.publish(channel_id, "add", message_obj)
     return {"status": "Message sent"}
 
 
 @app.delete("/channels/{channel_id}/message/{message_id}")
-async def delete_message(request: Request, channel_id: str, message_id: str, db: Session = Depends(get_db)):
-    # this is not a secure check but 
-
+async def delete_message(
+    request: Request,
+    channel_id: str,
+    message_id: str,
+    db: Session = Depends(get_db)
+):
     user = request.state.user
     m = db.query(Messages).filter_by(message_id=message_id, channel_id=channel_id, sender_id=user.username).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="Message not found or unauthorized")
+
     db.delete(m)
     db.commit()
 
@@ -621,15 +565,16 @@ async def delete_message(request: Request, channel_id: str, message_id: str, db:
 # NOT SURE YET IF BEST IDEA IN THE WORLD BUT IF A USER HAS A TOPIC THEN WE CAN PUSH EVENTS TO THEM ONLY
 @app.get("/sse/app")
 async def sse_app_endpoint(request: Request, db: Session = Depends(get_db)):
-    username = request.state.user.username if request.state.user.username else ""
-    user = fetch_user(db, username)
+    username = request.state.user.username
 
-    if not user:
-        raise HTTPException(status_code=404, detail="Could not find user found")
+    if not username:
+        raise HTTPException(status_code=404, detail="User not found")
 
-    event_generator = mbroker.subscribe_app(username)
+    async def event_generator():
+        async for message in mbroker.subscribe_app(username):
+            yield message
 
-    return StreamingResponse(event_generator, media_type="text/event-stream")
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 @app.get("/sse/{channelid}")
@@ -639,8 +584,8 @@ async def sse_channel_endpoint(request: Request, channelid: str, db: Session = D
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    event_generator = mbroker.subscribe(username,channelid)
+    async def event_generator():
+        async for message in mbroker.subscribe(username, channelid):
+            yield message
 
-    return StreamingResponse(event_generator, media_type="text/event-stream")
-
-
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
