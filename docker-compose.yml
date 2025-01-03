@@ -1,37 +1,41 @@
+version: '3.8'
+
 services:
+  # FastAPI apps
   app1:
     build:
       context: ./message-service
       dockerfile: Dockerfile
-    ports:
-      - "8081:8080"
     environment:
       DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
     depends_on:
       - db
+    networks:
+      - redis-net
 
   app2:
     build:
       context: ./message-service
       dockerfile: Dockerfile
-    ports:
-      - "8082:8080"
     environment:
       DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
     depends_on:
       - db
+    networks:
+      - redis-net
 
   app3:
     build:
       context: ./message-service
       dockerfile: Dockerfile
-    ports:
-      - "8083:8080"
     environment:
       DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
     depends_on:
       - db
+    networks:
+      - redis-net
 
+  # Database Service
   db:
     image: postgres:13
     environment:
@@ -42,6 +46,91 @@ services:
       - postgres_data:/var/lib/postgresql/data
     ports:
       - "5432:5432"
+    networks:
+      - redis-net
+
+  #Redis Sentinel highly available cluster.
+  redis-master:
+    image: redis:3
+    command: redis-server
+    networks:
+      - redis-net
+
+  redis-slave-1:
+    image: redis:3
+    command: redis-server --slaveof redis-master 6379
+    links:
+      - redis-master
+    networks:
+      - redis-net
+
+  redis-slave-2:
+    image: redis:3
+    command: redis-server --slaveof redis-master 6379
+    links:
+      - redis-master
+    networks:
+      - redis-net
+
+
+  sentinel-1:
+    build: sentinel
+    environment:
+      - SENTINEL_DOWN_AFTER=5000
+      - SENTINEL_FAILOVER=500
+      - SENTINEL_QUORUM=2
+    depends_on:
+      - redis-master
+      - redis-slave-1
+      - redis-slave-2
+    networks:
+      - redis-net
+
+  sentinel-2:
+    build: sentinel
+    environment:
+      - SENTINEL_DOWN_AFTER=5000
+      - SENTINEL_FAILOVER=500
+      - SENTINEL_QUORUM=2
+    depends_on:
+      - redis-master
+      - redis-slave-1
+      - redis-slave-2
+    networks:
+      - redis-net
+
+  sentinel-3:
+    build: sentinel
+    environment:
+      - SENTINEL_DOWN_AFTER=5000
+      - SENTINEL_FAILOVER=500
+      - SENTINEL_QUORUM=2
+    depends_on:
+      - redis-master
+      - redis-slave-1
+      - redis-slave-2
+    networks:
+      - redis-net
+
+  #nginx load balancer and web server.
+  nginx:
+    image: nginx:latest
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./message-service/static/:/app/static
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - app1
+      - app2
+      - app3
+    networks:
+      - redis-net
+
+
+networks:
+  redis-net:
 
 volumes:
   postgres_data:

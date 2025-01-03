@@ -1,3 +1,31 @@
+{% if group_request %}
+<form id="userlist" hx-boost="true" method="post" action="/channels/@me/newgroup">
+	<div class="flex p-3 gap-2">
+		<input required minlength="2" class="flex-1 bg-white p-2 rounded-md" name="group_name" type="text"
+			placeholder="choose a name for your new group" />
+		<a class="p-2 bg-red-200 rounded-md text-white" hx-boost="true" href="/channels/@me/friends">
+			Cancel
+		</a>
+		<button class="p-2 bg-sky-200 rounded-md text-gray-100" type="submit">
+			Create
+		</button>
+	</div>
+	{% for user in users %}
+	<div class="flex justify-between items-center p-2 hover:bg-gray-100/50  border-y border-gray-200">
+		<div class="flex items-center gap-2">
+			<div class="min-w-12 h-12 bg-pink-100 rounded-full"></div>
+			<div class="flex-1">
+				<h2 class="text-lg">{{user.username}}</h2>
+			</div>
+		</div>
+
+		<input type="checkbox" name="users" value="{{user.username}}"
+			class=" w-6 h-6 text-blue-600 bg-gray-100 border-gray-300 rounded-xl focus:ring-blue-200  focus:ring-2 ">
+	</div>
+	{% endfor %}
+</form>
+
+{% else %}
 <form id="userlist">
 	{% for user in users %}
 	<div class="flex justify-between items-center p-2 hover:bg-gray-100/50  border-y border-gray-200">
@@ -15,9 +43,7 @@
 				</svg>
 			</div>
 		</button>
-		<!--I WILL BE USING THIS LATER FOR GROUP CHAT CREATION-->
-		<!--<input type="checkbox" value=""-->
-		<!--	class=" w-6 h-6 text-blue-600 bg-gray-100 border-gray-300 rounded-xl focus:ring-blue-200  focus:ring-2 ">-->
 	</div>
 	{% endfor %}
 </form>
+{% endif %}
