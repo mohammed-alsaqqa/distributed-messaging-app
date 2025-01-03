@@ -13,16 +13,14 @@ from sqlalchemy.orm import relationship, sessionmaker, Session
 
 import hashlib
 import uuid
-from typing import Annotated
+from typing import Annotated, AsyncGenerator
 
 from starlette.status import HTTP_200_OK
-
-import aio_pika
-from aio_pika import ExchangeType, Message, DeliveryMode
 
 from fastapi.templating import Jinja2Templates
 # Import the RedisClient
 import redis.asyncio as redis
+
 
 ############################################### DATABASE STUFF ######################################################
 
@@ -114,8 +112,7 @@ def get_db():
     finally:
         db.close()
 
-def verify_password(plain_password: str, hashed_password: str):
-    return hashlib.sha256(plain_password.encode()).hexdigest() == hashed_password
+def verify_password(plain_password: str, hashed_password: str): return hashlib.sha256(plain_password.encode()).hexdigest() == hashed_password
 
 def fetch_user(db: Session, username: str):
     return db.query(User).filter(User.username == username).first()
@@ -132,6 +129,11 @@ def create_session_token(user_id: int, db: Session):
     db.add(session_token)
     db.commit()
     return token
+
+def get_session(db: Session, token: str):
+    session = db.query(SessionToken).filter(SessionToken.token == token).first()
+    return session
+
 
 def get_user_from_session(token: str, db: Session):
     session = db.query(SessionToken).filter(SessionToken.token == token).first()
@@ -235,16 +237,6 @@ templates.env.filters["iso_to_time"] = iso_to_time
 
 ################## RABBITMQ ####################
 
-
-import asyncio
-import json
-from typing import AsyncGenerator
-
-import redis.asyncio as redis
-from fastapi.templating import Jinja2Templates
-
-# Ensure SessionLocal and other imports are present
-from sqlalchemy.orm import Session
 
 # Assuming get_all_members_for_channel is defined as in your original code
 
@@ -439,6 +431,18 @@ async def login(username: str = Form(...), password: str = Form(...), db: Sessio
     response.headers["HX-Location"] = "/"
     return response
 
+
+@app.post("/logout")
+async def logout(request: Request, db: Session = Depends(get_db)):
+    session = get_session(db, request.cookies["session_token"])
+    if session != None:
+        db.delete(session)
+        db.commit()
+        response = JSONResponse({"message": "logout successfull"})
+        response.headers["HX-Location"] = "/login"
+        return response
+
+    raise HTTPException(status_code=404, detail=f"User session {request.cookies} not found")
 
 ################################# CHANNEL HANDLERS ###################################
 
