@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI, HTTPException, Request, Depends, Response, status, Form
+from fastapi import FastAPI, HTTPException, Query, Request, Depends, Response, status, Form
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -37,6 +37,8 @@ class Channel(Base):
     __tablename__ = "channels"
     channel_id = Column(String, primary_key=True, index=True)
     created_at = Column(String, default=datetime.utcnow().isoformat)
+    channel_preview = Column(String, default="...")
+
 
     # Relationship to ChannelMembers
     members = relationship("ChannelMembers", back_populates="channel", cascade="all, delete-orphan")
@@ -144,7 +146,7 @@ def get_user_from_session(token: str, db: Session):
 
 
 def fetch_user_channels(db: Session, username: str):
-    return db.query(ChannelMembers).filter(ChannelMembers.user_id == username).all()
+    return db.query(ChannelMembers, Channel.channel_preview).join(Channel).filter(ChannelMembers.user_id == username).all()
 
 def fetch_channel(db: Session, username: str, id: str):
     return db.query(ChannelMembers)\
@@ -173,6 +175,9 @@ def fetch_channel_messages(db: Session, id: str):
 
 def create_message(db: Session, message_id: str, channel_id: str, sender_id: str, content: str):
     new_message = Messages(message_id = message_id, channel_id = channel_id, sender_id=sender_id, content=content)
+    channel = db.query(Channel).filter(Channel.channel_id == channel_id).first()
+    if channel != None:
+        channel.channel_preview = content[:10] + "..."
 
     db.add(new_message)
     db.commit()
@@ -219,21 +224,6 @@ def iso_to_time(iso_string):
 
 templates = Jinja2Templates(directory="templates")
 templates.env.filters["iso_to_time"] = iso_to_time
-
-
-## OKAY LET ME THINK THROUGH THE ORDER OF THINGS
-# - Loading the home page should do the following
-    # fetch all channels and use those in the home page
-
-# - if i am on the home page then i should be able to create a new channel. 
-    # i choose a user to open a channel with and hit create (or maybe don't create until first message sent)
-    # on the server side this post to channels/<new_channel_receiver> creates a new channel and returns that page and maybe pushes the new id url in to the page
-
-# - the new page will establish a connection to the server endpoint for messaging
-    # - i don't know how to send a message onwards
-
-# - the post message will post a new message to the send message endpoint which must persist the message to a database
-    # - and broadcast the message to members of the channel
 
 ################## RABBITMQ ####################
 
@@ -457,6 +447,40 @@ async def get_friends_page(request: Request, db: Session = Depends(get_db)):
             context={ "user": user, "channels": users_channels, })
 
 
+@app.get("/channels/@me/newgroup")
+async def get_new_group_page(request: Request, db: Session = Depends(get_db)):
+    user = request.state.user
+    users_channels = fetch_user_channels(db, user.username)
+
+    return templates.TemplateResponse(
+            name="groups.html", 
+            request=request, 
+            context={ "user": user, "channels": users_channels, })
+
+
+@app.post("/channels/@me/newgroup")
+async def new_group_channel(request: Request, group_name: str = Form(...), users: list[str] = Form(...), db: Session = Depends(get_db)):
+    channel_id = str(uuid.uuid4())
+
+    for username in users:
+        verified_username = fetch_user(db, username)
+        if not verified_username:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User {username} does not exist")
+
+    create_channel(db, channel_id)
+    create_channel_member(db, channel_id, request.state.user.username, group_name)
+    for username in users:
+        create_channel_member(db, channel_id, username, group_name)
+
+    # Additionally, notify existing members about the new channel
+    existing_members = get_all_members_for_channel(db, channel_id)
+    for member in existing_members:
+        await mbroker.publish_app_event(member, "refresh")
+
+    return Response(status_code=status.HTTP_200_OK, headers={"HX-Location": f"/channels/@me/{channel_id}"})
+
+
+
 @app.get("/channels/@me/{channelid}")
 async def channel(request: Request, channelid: str, db: Session = Depends(get_db)):
     user = request.state.user
@@ -508,11 +532,13 @@ async def new_channel(
     return Response(status_code=status.HTTP_200_OK, headers={"HX-Location": f"/channels/@me/{channel_id}"})
 
 
+
+
 @app.get("/users")
 async def get_users(request: Request, user_string: str, db: Session = Depends(get_db)):
     requestinguser = request.state.user.username
     if len(user_string) < 1:
-        return  templates.TemplateResponse(name="userlist.html", request = request, context = {"users": []})
+        return  templates.TemplateResponse(name="userlist.html", request = request, context = {"users": [], "group_request": False})
 
     users = db.query(User)\
             .filter(
@@ -520,7 +546,19 @@ async def get_users(request: Request, user_string: str, db: Session = Depends(ge
                     User.username != requestinguser
             ).all()
 
-    return  templates.TemplateResponse(name="userlist.html", request = request, context = {"users": users})
+    return  templates.TemplateResponse(name="userlist.html", request = request, context = {"users": users, "group_request": False})
+
+
+@app.get("/allusers")
+async def get_all_users(request: Request, db: Session = Depends(get_db)):
+    requestinguser = request.state.user.username
+
+    users = db.query(User)\
+            .filter(
+                    User.username != requestinguser
+            ).all()
+
+    return  templates.TemplateResponse(name="userlist.html", request = request, context = {"users": users, "group_request": True})
 
 
 
@@ -540,6 +578,10 @@ async def send_message(
         raise HTTPException(status_code=404, detail="Channel not found")
 
     message_obj = create_message(db, str(uuid.uuid4()), channel_id, username, message)
+
+    existing_members = get_all_members_for_channel(db, channel_id)
+    for member in existing_members:
+        await mbroker.publish_app_event(member, "refresh")
 
     await mbroker.publish(channel_id, "add", message_obj)
     return {"status": "Message sent"}

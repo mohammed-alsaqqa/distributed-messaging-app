@@ -44,9 +44,9 @@
 				class="flex items-center cursor-pointer hover:bg-gray-100/10 p-2 border-b border-gray-200 gap-2">
 				<div class="min-w-12 h-12 bg-pink-100 rounded-full"></div>
 				<div class="flex-1">
-					<h2 class="text-lg">{{channel.channel_nickname}}</h2>
+					<h2 class="text-lg">{{channel[0].channel_nickname}}</h2>
 					<!--TODO:FIX THE MESSAGE PREVIEW-->
-					<p class="text-gray-600">...</p>
+					<p class="text-gray-600">{{channel[1]}}</p>
 				</div>
 			</div>
 		</a>
