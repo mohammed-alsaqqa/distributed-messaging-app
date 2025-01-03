@@ -17,8 +17,6 @@ from starlette.status import HTTP_200_OK
 from db import User, SessionToken, Channel, ChannelMembers, Messages, get_db, init_db
 from services import create_broker_client
 
-############################################### DATABASE STUFF ######################################################
-
 def iso_to_time(iso_string):
     try:
         dt = datetime.fromisoformat(iso_string)
@@ -259,13 +257,6 @@ async def get_all_users(request: Request, db: Session = Depends(get_db)):
 
 
 
-
-
-
-
-
-
-
 @app.post("/channels/{channel_id}/message")
 async def send_message(
     request: Request,
@@ -307,14 +298,6 @@ async def delete_message(
     await BrokerClient.publish(channel_id, "delete", m)
     return Response(status_code=HTTP_200_OK)
 
-
-
-
-
-
-
-
-
 @app.get("/sse/app")
 async def sse_app_endpoint(request: Request, db: Session = Depends(get_db)):
     username = request.state.user.username
@@ -341,4 +324,3 @@ async def sse_channel_endpoint(request: Request, channelid: str, db: Session = D
             yield message
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
-
