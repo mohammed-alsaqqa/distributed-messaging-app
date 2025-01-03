@@ -21,7 +21,6 @@ from fastapi.templating import Jinja2Templates
 # Import the RedisClient
 import redis.asyncio as redis
 
-
 ############################################### DATABASE STUFF ######################################################
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
