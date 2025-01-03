@@ -27,7 +27,7 @@
 				</div>
 			</div>
 		</a>
-		<div hx-post="logout" hx-swap="none" hx-trigger="click">
+		<div hx-post="/logout" hx-swap="none" hx-trigger="click">
 			<div class="flex items-center cursor-pointer p-2 rounded-md border-b border-gray-200">
 				<div class="flex-1">
 					<h2 class="text-lg">Logout of {{user.username}}</h2>
@@ -39,7 +39,7 @@
 			Direct Messages
 		</div>
 		{% for channel in channels %}
-		<a hx-boost="true" href="/channels/@me/{{channel.channel_id}}">
+		<a hx-boost="true" href="/channels/@me/{{channel[0].channel_id}}">
 			<div
 				class="flex items-center cursor-pointer hover:bg-gray-100/10 p-2 border-b border-gray-200 gap-2">
 				<div class="min-w-12 h-12 bg-pink-100 rounded-full"></div>

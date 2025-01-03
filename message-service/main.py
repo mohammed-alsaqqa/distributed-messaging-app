@@ -425,6 +425,7 @@ async def login(username: str = Form(...), password: str = Form(...), db: Sessio
 @app.post("/logout")
 async def logout(request: Request, db: Session = Depends(get_db)):
     session = get_session(db, request.cookies["session_token"])
+    print(session.token)
     if session != None:
         db.delete(session)
         db.commit()
@@ -432,7 +433,7 @@ async def logout(request: Request, db: Session = Depends(get_db)):
         response.headers["HX-Location"] = "/login"
         return response
 
-    raise HTTPException(status_code=404, detail=f"User session {request.cookies} not found")
+    raise HTTPException(status_code=404, detail=f"User session {request.cookies["session_token"]} not found")
 
 ################################# CHANNEL HANDLERS ###################################
 
