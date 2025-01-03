@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import declarative_base, sessionmaker
 import os
 
@@ -15,7 +15,12 @@ print("SESSION CREATED")
 
 def init_db():
     print("Create all tables in the database.")
-    Base.metadata.create_all(bind=engine)
+    inspector = inspect(engine)
+    if not inspector.has_table('your_table_name'):  # You should specify a table name here
+        print("Tables do not exist, creating them.")
+        Base.metadata.create_all(bind=engine)
+    else:
+        print("Tables already exist, skipping creation.")
 
 def get_db():
     """Dependency for accessing the database."""
