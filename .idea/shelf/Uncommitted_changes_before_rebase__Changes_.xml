@@ -1,0 +1,7 @@
+<changelist name="Uncommitted_changes_before_rebase_[Changes]" date="1735912548475" recycled="true" deleted="true">
+  <option name="PATH" value="$PROJECT_DIR$/.idea/shelf/Uncommitted_changes_before_rebase_[Changes]/shelved.patch" />
+  <option name="DESCRIPTION" value="Delete unused project configuration files" />
+  <binary>
+    <option name="BEFORE_PATH" value="sentinel/sentinel.conf" />
+  </binary>
+</changelist>

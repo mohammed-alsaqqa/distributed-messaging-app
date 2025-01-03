@@ -18,9 +18,9 @@ from typing import Annotated, AsyncGenerator
 from starlette.status import HTTP_200_OK
 
 from fastapi.templating import Jinja2Templates
-# Import the RedisClient
-import redis.asyncio as redis
 
+import redis.asyncio as redis
+from redis.asyncio.sentinel import Sentinel
 ############################################### DATABASE STUFF ######################################################
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
@@ -224,29 +224,39 @@ def iso_to_time(iso_string):
 templates = Jinja2Templates(directory="templates")
 templates.env.filters["iso_to_time"] = iso_to_time
 
-################## RABBITMQ ####################
+################## REDIS ####################
 
-
-# Assuming get_all_members_for_channel is defined as in your original code
 
 class RedisClient:
-    def __init__(self, templates: Jinja2Templates, redis_url: str = "redis://localhost:6379", prefix: str = "chat"):
-        self.redis_url = redis_url
+    def __init__(self, templates, redis_config: dict, prefix: str = "chat"):
+        self.service_name = redis_config["service_name"]
         self.prefix = prefix
-        self.templates = templates
         self.redis = None
+        self.sentinel = None
+        self.redis_config = redis_config
+        self.templates = templates
 
     async def connect(self):
-        self.redis = redis.Redis.from_url(self.redis_url, decode_responses=True)
-        # Test the connection
         try:
-            await self.redis.ping()
-        except Exception as e:
-            raise RuntimeError(f"Could not connect to Redis: {e}")
+            self.sentinel = Sentinel(
+                [
+                    (self.redis_config["master_host"], self.redis_config["master_port"]),
+                    (self.redis_config["slave_1_host"], self.redis_config["slave_1_port"]),
+                    (self.redis_config["slave_2_host"], self.redis_config["slave_2_port"]),
+                    (self.redis_config["slave_3_host"], self.redis_config["slave_3_port"]),
+                ],
+                decode_responses=True,
+            )
+            self.redis = await self.sentinel.master_for(self.service_name)
+            print("Redis connected.")
+        except Exception as err:
+            raise RuntimeError(f"Error while connecting to Redis Sentinel: {err}")
 
     async def disconnect(self):
         if self.redis:
             await self.redis.close()
+            print("Redis disconnected.")
+
 
     def get_channel_name(self, channel_id: str, username: str, event: str) -> str:
         return f"{self.prefix}:{channel_id}:{username}:{event}"
@@ -336,10 +346,20 @@ class RedisClient:
 
 
 
-mbroker = RedisClient(
-    redis_url="redis://redis:6379",
-    templates=templates
-)
+
+redis_config = {
+    "service_name": "mymaster",
+    "master_host": "redis-master",
+    "master_port": 26379,
+    "slave_1_host": "sentinel-1",
+    "slave_1_port": 26379,
+    "slave_2_host": "sentinel-2",
+    "slave_2_port": 26379,
+    "slave_3_host": "sentinel-3",
+    "slave_3_port": 26379,
+}
+
+mbroker = RedisClient(templates, redis_config)
 
 
 

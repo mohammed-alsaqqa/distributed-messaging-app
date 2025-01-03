@@ -1,0 +1,512 @@
+Index: message-service/.idea/modules.xml
+===================================================================
+diff --git a/message-service/.idea/modules.xml b/message-service/.idea/modules.xml
+deleted file mode 100644
+--- a/message-service/.idea/modules.xml	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,8 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<project version="4">
+-  <component name="ProjectModuleManager">
+-    <modules>
+-      <module fileurl="file://$PROJECT_DIR$/.idea/message-service.iml" filepath="$PROJECT_DIR$/.idea/message-service.iml" />
+-    </modules>
+-  </component>
+-</project>
+\ No newline at end of file
+Index: message-service/.idea/material_theme_project_new.xml
+===================================================================
+diff --git a/message-service/.idea/material_theme_project_new.xml b/message-service/.idea/material_theme_project_new.xml
+deleted file mode 100644
+--- a/message-service/.idea/material_theme_project_new.xml	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,13 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<project version="4">
+-  <component name="MaterialThemeProjectNewConfig">
+-    <option name="metadata">
+-      <MTProjectMetadataState>
+-        <option name="migrated" value="true" />
+-        <option name="pristineConfig" value="false" />
+-        <option name="userId" value="-6e14ee87:18e35a3f2bd:-8000" />
+-        <option name="version" value="8.13.2" />
+-      </MTProjectMetadataState>
+-    </option>
+-  </component>
+-</project>
+\ No newline at end of file
+Index: message-service/.idea/vcs.xml
+===================================================================
+diff --git a/message-service/.idea/vcs.xml b/message-service/.idea/vcs.xml
+deleted file mode 100644
+--- a/message-service/.idea/vcs.xml	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,6 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<project version="4">
+-  <component name="VcsDirectoryMappings">
+-    <mapping directory="$PROJECT_DIR$/.." vcs="Git" />
+-  </component>
+-</project>
+\ No newline at end of file
+Index: message-service/.idea/misc.xml
+===================================================================
+diff --git a/message-service/.idea/misc.xml b/message-service/.idea/misc.xml
+deleted file mode 100644
+--- a/message-service/.idea/misc.xml	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,7 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<project version="4">
+-  <component name="Black">
+-    <option name="sdkName" value="Python 3.13.1 WSL (Ubuntu): (/home/mohammed/.virtualenvs/message-service/bin/python)" />
+-  </component>
+-  <component name="ProjectRootManager" version="2" project-jdk-name="Python 3.13.1 WSL (Ubuntu): (/home/mohammed/.virtualenvs/message-service/bin/python)" project-jdk-type="Python SDK" />
+-</project>
+\ No newline at end of file
+Index: docker-compose.yml
+===================================================================
+diff --git a/docker-compose.yml b/docker-compose.yml
+deleted file mode 100644
+--- a/docker-compose.yml	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,302 +0,0 @@
+-#services:
+-#  app1:
+-#    build:
+-#      context: ./message-service
+-#      dockerfile: Dockerfile
+-#    ports:
+-#      - "8081:8080"
+-#    environment:
+-#      DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
+-#    depends_on:
+-#      - db
+-#      - haproxy
+-#    networks:
+-#      - redis-net
+-#
+-#  app2:
+-#    build:
+-#      context: ./message-service
+-#      dockerfile: Dockerfile
+-#    ports:
+-#      - "8082:8080"
+-#    environment:
+-#      DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
+-#    depends_on:
+-#      - db
+-#      - haproxy
+-#    networks:
+-#      - redis-net
+-#
+-#  app3:
+-#    build:
+-#      context: ./message-service
+-#      dockerfile: Dockerfile
+-#    ports:
+-#      - "8083:8080"
+-#    environment:
+-#      DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
+-#    depends_on:
+-#      - db
+-#      - haproxy
+-#    networks:
+-#      - redis-net
+-#
+-#  db:
+-#    image: postgres:13
+-#    environment:
+-#      POSTGRES_USER: user
+-#      POSTGRES_PASSWORD: password
+-#      POSTGRES_DB: mydatabase
+-#    volumes:
+-#      - postgres_data:/var/lib/postgresql/data
+-#    ports:
+-#      - "5432:5432"
+-#    depends_on:
+-#      - haproxy
+-#    networks:
+-#      - redis-net
+-#
+-#
+-##  rabbitmq:
+-##    image: rabbitmq:management
+-##    ports:
+-##      - "5672:5672"     # RabbitMQ message broker port
+-##      - "15672:15672"   # management UI port
+-#
+-##  redis:
+-##    image: "redis:6.2"
+-##    ports:
+-##      - "6379:6379"
+-#
+-#
+-#
+-#    # Redis Master
+-#  redis-master-1:
+-#    image: redis:7.0
+-#    container_name: redis-master-1
+-#    hostname: redis-master-1
+-#    expose:
+-#      - 6379
+-##    ports:
+-##      - "6379:6379"
+-#    volumes:
+-#      - ./redis/master/redis.conf:/usr/local/etc/redis/redis.conf
+-#    command: [ "redis-server", "/usr/local/etc/redis/redis.conf" ]
+-#    networks:
+-#      - redis-net
+-#
+-#  # Redis Replica
+-#  redis-replica-1:
+-#    image: redis:7.0
+-#    container_name: redis-replica-1
+-#    hostname: redis-replica-1
+-#    ports:
+-#      - "6380:6379"
+-#    depends_on:
+-#      - redis-master-1
+-#    volumes:
+-#      - ./redis/replica/redis.conf:/usr/local/etc/redis/redis.conf
+-#    command: [ "redis-server", "/usr/local/etc/redis/redis.conf" ]
+-#    networks:
+-#      - redis-net
+-#
+-#  # Redis Sentinel 1
+-#  sentinel-1:
+-#    image: redis:7.0
+-#    container_name: sentinel-1
+-#    hostname: sentinel-1
+-#    ports:
+-#      - "26379:26379"
+-#    depends_on:
+-#      - redis-master-1
+-#      - redis-replica-1
+-#    volumes:
+-#      - ./redis/sentinel/sentinel-1.conf:/usr/local/etc/redis/sentinel.conf
+-#    command: [ "redis-sentinel", "/usr/local/etc/redis/sentinel.conf" ]
+-#    networks:
+-#      - redis-net
+-#
+-#  # Redis Sentinel 2
+-#  sentinel-2:
+-#    image: redis:7.0
+-#    container_name: sentinel-2
+-#    hostname: sentinel-2
+-#    ports:
+-#      - "26380:26379"
+-#    depends_on:
+-#      - redis-master-1
+-#      - redis-replica-1
+-#    volumes:
+-#      - ./redis/sentinel/sentinel-2.conf:/usr/local/etc/redis/sentinel.conf
+-#    command: [ "redis-sentinel", "/usr/local/etc/redis/sentinel.conf" ]
+-#    networks:
+-#      - redis-net
+-#
+-#  # HAProxy
+-#  haproxy:
+-#    image: haproxy:2.4
+-#    container_name: haproxy
+-#    hostname: haproxy
+-#    ports:
+-#      - "6379:6379"
+-#    volumes:
+-#      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg
+-#    depends_on:
+-#      - redis-master-1
+-#      - redis-replica-1
+-#    networks:
+-#      - redis-net
+-#    command: [ "haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg" ]
+-#
+-#  # HAProxy Updater Script
+-#  haproxy-updater:
+-#    image: python:3.9-slim
+-#    container_name: haproxy-updater
+-#    hostname: haproxy-updater
+-#    volumes:
+-#      - ./scripts:/scripts
+-#      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg
+-#    depends_on:
+-#      - sentinel-1
+-#      - sentinel-2
+-#      - haproxy
+-#    command: [ "python", "/scripts/update-haproxy.py" ]
+-#    networks:
+-#      - redis-net
+-#
+-#networks:
+-#  redis-net:
+-#    driver: bridge
+-#
+-#volumes:
+-#  postgres_data:
+-
+-version: '3.8'
+-
+-services:
+-  # Application Services
+-  app1:
+-    build:
+-      context: ./message-service
+-      dockerfile: Dockerfile
+-    ports:
+-      - "8081:8080"
+-    environment:
+-      DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
+-    depends_on:
+-      - db
+-#      - haproxy
+-    networks:
+-      - redis-net
+-
+-  app2:
+-    build:
+-      context: ./message-service
+-      dockerfile: Dockerfile
+-    ports:
+-      - "8082:8080"
+-    environment:
+-      DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
+-    depends_on:
+-      - db
+-#      - haproxy
+-    networks:
+-      - redis-net
+-
+-  app3:
+-    build:
+-      context: ./message-service
+-      dockerfile: Dockerfile
+-    ports:
+-      - "8083:8080"
+-    environment:
+-      DATABASE_URL: "postgresql://user:password@db:5432/mydatabase"
+-    depends_on:
+-      - db
+-#      - haproxy
+-    networks:
+-      - redis-net
+-
+-  # Database Service
+-  db:
+-    image: postgres:13
+-    environment:
+-      POSTGRES_USER: user
+-      POSTGRES_PASSWORD: password
+-      POSTGRES_DB: mydatabase
+-    volumes:
+-      - postgres_data:/var/lib/postgresql/data
+-    ports:
+-      - "5432:5432"
+-#    depends_on:
+-#      - haproxy
+-    networks:
+-      - redis-net
+-
+-
+-  master:
+-    image: redis:latest
+-    container_name: redis-master
+-    hostname: redis-master
+-    networks:
+-      - redis-net
+-
+-  slave:
+-    image: redis:latest
+-    container_name: redis-slave
+-    command: redis-server --slaveof redis-master 6379
+-    depends_on:
+-      - master
+-    networks:
+-      - redis-net
+-
+-  sentinel:
+-    build:
+-      context: ./sentinel
+-      dockerfile: Dockerfile
+-    container_name: redis-sentinel
+-    environment:
+-      - SENTINEL_DOWN_AFTER=5000
+-      - SENTINEL_FAILOVER=5000
+-    depends_on:
+-      - master
+-      - slave
+-    networks:
+-      - redis-net
+-
+-  # HAProxy
+-#  haproxy:
+-#    image: haproxy:2.4
+-#    container_name: haproxy
+-#    ports:
+-#      - "6379:6379"  # HAProxy binds to host port 6379
+-#    volumes:
+-#      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg
+-#    depends_on:
+-#      - redis-master-1
+-#      - redis-replica-1
+-#    networks:
+-#      - redis-net
+-#    command: ["haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+-
+-  # HAProxy Updater Script
+-#  haproxy-updater:
+-#    image: python:3.9-slim
+-#    container_name: haproxy-updater
+-#    volumes:
+-#      - ./scripts:/scripts
+-#      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg
+-#    depends_on:
+-#      - sentinel-1
+-#      - sentinel-2
+-#      - haproxy
+-#    command: ["python", "/scripts/update-haproxy.py"]
+-#    networks:
+-#      - redis-net
+-
+-networks:
+-  redis-net:
+-
+-
+-volumes:
+-  postgres_data:
+Index: message-service/.idea/message-service.iml
+===================================================================
+diff --git a/message-service/.idea/message-service.iml b/message-service/.idea/message-service.iml
+deleted file mode 100644
+--- a/message-service/.idea/message-service.iml	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,16 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<module type="PYTHON_MODULE" version="4">
+-  <component name="NewModuleRootManager">
+-    <content url="file://$MODULE_DIR$" />
+-    <orderEntry type="jdk" jdkName="Python 3.13.1 WSL (Ubuntu): (/home/mohammed/.virtualenvs/message-service/bin/python)" jdkType="Python SDK" />
+-    <orderEntry type="sourceFolder" forTests="false" />
+-  </component>
+-  <component name="TemplatesService">
+-    <option name="TEMPLATE_CONFIGURATION" value="Jinja2" />
+-    <option name="TEMPLATE_FOLDERS">
+-      <list>
+-        <option value="$MODULE_DIR$/templates" />
+-      </list>
+-    </option>
+-  </component>
+-</module>
+\ No newline at end of file
+Index: message-service/.idea/.gitignore
+===================================================================
+diff --git a/message-service/.idea/.gitignore b/message-service/.idea/.gitignore
+deleted file mode 100644
+--- a/message-service/.idea/.gitignore	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,8 +0,0 @@
+-# Default ignored files
+-/shelf/
+-/workspace.xml
+-# Editor-based HTTP Client requests
+-/httpRequests/
+-# Datasource local storage ignored files
+-/dataSources/
+-/dataSources.local.xml
+Index: message-service/.idea/inspectionProfiles/profiles_settings.xml
+===================================================================
+diff --git a/message-service/.idea/inspectionProfiles/profiles_settings.xml b/message-service/.idea/inspectionProfiles/profiles_settings.xml
+deleted file mode 100644
+--- a/message-service/.idea/inspectionProfiles/profiles_settings.xml	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,6 +0,0 @@
+-<component name="InspectionProjectProfileManager">
+-  <settings>
+-    <option name="USE_PROJECT_PROFILE" value="false" />
+-    <version value="1.0" />
+-  </settings>
+-</component>
+\ No newline at end of file
+Index: sentinel/Dockerfile
+===================================================================
+diff --git a/sentinel/Dockerfile b/sentinel/Dockerfile
+deleted file mode 100644
+--- a/sentinel/Dockerfile	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,11 +0,0 @@
+-FROM redis:3
+-
+-EXPOSE 26379
+-ADD sentinel.conf /etc/redis/sentinel.conf
+-RUN chown redis:redis /etc/redis/sentinel.conf
+-ENV SENTINEL_QUORUM 2
+-ENV SENTINEL_DOWN_AFTER 30000
+-ENV SENTINEL_FAILOVER 180000
+-COPY sentinel-entrypoint.sh /usr/local/bin/
+-RUN chmod +x /usr/local/bin/sentinel-entrypoint.sh
+-ENTRYPOINT ["/usr/local/bin/sentinel-entrypoint.sh"]
+\ No newline at end of file
+Index: sentinel/sentinel-entrypoint.sh
+===================================================================
+diff --git a/sentinel/sentinel-entrypoint.sh b/sentinel/sentinel-entrypoint.sh
+deleted file mode 100644
+--- a/sentinel/sentinel-entrypoint.sh	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ /dev/null	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
+@@ -1,11 +0,0 @@
+-#!/bin/sh
+-set -e
+-
+-sed -i "s/\$SENTINEL_QUORUM/$SENTINEL_QUORUM/g" /etc/redis/sentinel.conf
+-sed -i "s/\$SENTINEL_DOWN_AFTER/$SENTINEL_DOWN_AFTER/g" /etc/redis/sentinel.conf
+-sed -i "s/\$SENTINEL_FAILOVER/$SENTINEL_FAILOVER/g" /etc/redis/sentinel.conf
+-
+-# Start Redis Sentinel
+-exec redis-server /etc/redis/sentinel.conf --sentinel
+-
+-
+Index: .idea/workspace.xml
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.BaseRevisionTextPatchEP
+<+><?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<project version=\"4\">\r\n  <component name=\"AutoImportSettings\">\r\n    <option name=\"autoReloadType\" value=\"SELECTIVE\" />\r\n  </component>\r\n  <component name=\"ChangeListManager\">\r\n    <list default=\"true\" id=\"c9e63c37-31c0-49bc-ae47-3a097183b456\" name=\"Changes\" comment=\"\">\r\n      <change afterPath=\"$PROJECT_DIR$/sentinel/Dockerfile\" afterDir=\"false\" />\r\n      <change afterPath=\"$PROJECT_DIR$/sentinel/sentinel-entrypoint.sh\" afterDir=\"false\" />\r\n      <change afterPath=\"$PROJECT_DIR$/sentinel/sentinel.conf\" afterDir=\"false\" />\r\n      <change beforePath=\"$PROJECT_DIR$/.idea/workspace.xml\" beforeDir=\"false\" afterPath=\"$PROJECT_DIR$/.idea/workspace.xml\" afterDir=\"false\" />\r\n      <change beforePath=\"$PROJECT_DIR$/docker-compose.yml\" beforeDir=\"false\" afterPath=\"$PROJECT_DIR$/docker-compose.yml\" afterDir=\"false\" />\r\n      <change beforePath=\"$PROJECT_DIR$/message-service/main.py\" beforeDir=\"false\" afterPath=\"$PROJECT_DIR$/message-service/main.py\" afterDir=\"false\" />\r\n    </list>\r\n    <option name=\"SHOW_DIALOG\" value=\"false\" />\r\n    <option name=\"HIGHLIGHT_CONFLICTS\" value=\"true\" />\r\n    <option name=\"HIGHLIGHT_NON_ACTIVE_CHANGELIST\" value=\"false\" />\r\n    <option name=\"LAST_RESOLUTION\" value=\"IGNORE\" />\r\n  </component>\r\n  <component name=\"FileTemplateManagerImpl\">\r\n    <option name=\"RECENT_TEMPLATES\">\r\n      <list>\r\n        <option value=\"Python Script\" />\r\n        <option value=\"Dockerfile\" />\r\n      </list>\r\n    </option>\r\n  </component>\r\n  <component name=\"Git.Settings\">\r\n    <option name=\"RECENT_GIT_ROOT_PATH\" value=\"$PROJECT_DIR$\" />\r\n  </component>\r\n  <component name=\"ProjectColorInfo\">{\n  &quot;associatedIndex&quot;: 5\n}</component>\r\n  <component name=\"ProjectId\" id=\"2qZwCzMdFAr5mYqolsUvDO2BDsD\" />\r\n  <component name=\"ProjectViewState\">\r\n    <option name=\"hideEmptyMiddlePackages\" value=\"true\" />\r\n    <option name=\"showLibraryContents\" value=\"true\" />\r\n  </component>\r\n  <component name=\"PropertiesComponent\">{\n  &quot;keyToString&quot;: {\n    &quot;ASKED_SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,\n    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,\n    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,\n    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,\n    &quot;git-widget-placeholder&quot;: &quot;redis&quot;,\n    &quot;last_opened_file_path&quot;: &quot;//wsl.localhost/Ubuntu/home/mohammed/distributed-sys/project/distributed-messaging-app&quot;,\n    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,\n    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,\n    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,\n    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,\n    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,\n    &quot;settings.editor.selected.configurable&quot;: &quot;com.jetbrains.python.configuration.PyActiveSdkModuleConfigurable&quot;,\n    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;\n  }\n}</component>\r\n  <component name=\"RecentsManager\">\r\n    <key name=\"MoveFile.RECENT_KEYS\">\r\n      <recent name=\"\\\\wsl.localhost\\Ubuntu\\home\\mohammed\\distributed-sys\\project\\distributed-messaging-app\" />\r\n    </key>\r\n  </component>\r\n  <component name=\"SharedIndexes\">\r\n    <attachedChunks>\r\n      <set>\r\n        <option value=\"bundled-js-predefined-d6986cc7102b-deb605915726-JavaScript-PY-243.22562.220\" />\r\n        <option value=\"bundled-python-sdk-0fc6c617c4bd-9a18a617cbe4-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-243.22562.220\" />\r\n      </set>\r\n    </attachedChunks>\r\n  </component>\r\n  <component name=\"SpellCheckerSettings\" RuntimeDictionaries=\"0\" Folders=\"0\" CustomDictionaries=\"0\" DefaultDictionary=\"application-level\" UseSingleDictionary=\"true\" transferred=\"true\" />\r\n  <component name=\"TaskManager\">\r\n    <task active=\"true\" id=\"Default\" summary=\"Default task\">\r\n      <changelist id=\"c9e63c37-31c0-49bc-ae47-3a097183b456\" name=\"Changes\" comment=\"\" />\r\n      <created>1734883282273</created>\r\n      <option name=\"number\" value=\"Default\" />\r\n      <option name=\"presentableId\" value=\"Default\" />\r\n      <updated>1734883282273</updated>\r\n      <workItem from=\"1734883283465\" duration=\"7164000\" />\r\n      <workItem from=\"1734892238248\" duration=\"7306000\" />\r\n      <workItem from=\"1735313566024\" duration=\"5194000\" />\r\n      <workItem from=\"1735602732517\" duration=\"2179000\" />\r\n      <workItem from=\"1735654636148\" duration=\"4418000\" />\r\n    </task>\r\n    <servers />\r\n  </component>\r\n  <component name=\"TypeScriptGeneratedFilesManager\">\r\n    <option name=\"version\" value=\"3\" />\r\n  </component>\r\n</project>
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/.idea/workspace.xml b/.idea/workspace.xml
+--- a/.idea/workspace.xml	(revision 3064833ff182f3dd05da63bb33ed9c554a4875d5)
++++ b/.idea/workspace.xml	(date 1735912223700)
+@@ -5,12 +5,7 @@
+   </component>
+   <component name="ChangeListManager">
+     <list default="true" id="c9e63c37-31c0-49bc-ae47-3a097183b456" name="Changes" comment="">
+-      <change afterPath="$PROJECT_DIR$/sentinel/Dockerfile" afterDir="false" />
+-      <change afterPath="$PROJECT_DIR$/sentinel/sentinel-entrypoint.sh" afterDir="false" />
+-      <change afterPath="$PROJECT_DIR$/sentinel/sentinel.conf" afterDir="false" />
+       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+-      <change beforePath="$PROJECT_DIR$/docker-compose.yml" beforeDir="false" afterPath="$PROJECT_DIR$/docker-compose.yml" afterDir="false" />
+-      <change beforePath="$PROJECT_DIR$/message-service/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/message-service/main.py" afterDir="false" />
+     </list>
+     <option name="SHOW_DIALOG" value="false" />
+     <option name="HIGHLIGHT_CONFLICTS" value="true" />
+@@ -79,10 +74,22 @@
+       <workItem from="1735313566024" duration="5194000" />
+       <workItem from="1735602732517" duration="2179000" />
+       <workItem from="1735654636148" duration="4418000" />
++      <workItem from="1735911735803" duration="482000" />
+     </task>
+     <servers />
+   </component>
+   <component name="TypeScriptGeneratedFilesManager">
+     <option name="version" value="3" />
+   </component>
++  <component name="Vcs.Log.Tabs.Properties">
++    <option name="TAB_STATES">
++      <map>
++        <entry key="MAIN">
++          <value>
++            <State />
++          </value>
++        </entry>
++      </map>
++    </option>
++  </component>
+ </project>
+\ No newline at end of file
