@@ -10,6 +10,10 @@ This application leverages the power of several technologies, including FastAPI,
 
 **GitLab Repository:** [Distributed Messaging App GitLab](https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app)
 
+**Report:** [Distributed Messaging App GitLab](https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app/report/video.mp4)
+
+**Video:** [Distributed Messaging App GitLab](https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app/report/report.pdf)
+
 ## Features
 
 - Real-time messaging with group chat support
