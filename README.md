@@ -12,7 +12,7 @@ This application leverages the power of several technologies, including FastAPI,
 
 **Report:** [Distributed Messaging App GitLab](https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app/-/blob/main/report/report.pdf?ref_type=heads)
 
-**Video:** [Distributed Messaging App GitLab](https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app/-/blob/main/report/report.pdf?ref_type=heads)
+**Video:** [Distributed Messaging App GitLab](https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app/-/blob/main/report/video.mp4?ref_type=heads)
 
 ## Features
 
