@@ -6,12 +6,6 @@ The Distributed Messaging Application is a modern, real-time communication platf
 
 This application leverages the power of several technologies, including FastAPI, HTMX, Redis Sentinel, PostgreSQL, and Nginx. Together, they enable a smooth user experience, high performance, and reliability even under heavy traffic conditions.
 
-**Live URL:** [distributedchats.xyz](https://distributedchats.xyz)
-
-**GitLab Repository:** [Distributed Messaging App GitLab](https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app)
-
-**Report:** [Distributed Messaging App GitLab](https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app/-/blob/main/report/report.pdf?ref_type=heads)
-
 **Video:** [Distributed Messaging App GitLab](https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app/-/blob/main/report/video.mp4?ref_type=heads)
 
 ## Features
@@ -48,7 +42,7 @@ To run the application locally using Docker, follow the steps below:
    First, clone the GitLab repository to your local machine:
 
    ```bash
-   git clone https://csgitlab.ucd.ie/mohammed-alsaqqa/distributed-messaging-app.git
+   git clone https://github.com/mohammed-alsaqqa/distributed-messaging-app.git
    cd distributed-messaging-app
    ```
 
